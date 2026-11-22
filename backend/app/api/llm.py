@@ -21,3 +21,8 @@ def check_llm(llm: LLMService = Depends(get_llm_service)) -> LLMCheckOut:
     return LLMCheckOut(
         model=llm.model, base_url=settings.llm_base_url, answer=answer, duration_ms=duration_ms
     )
+
+@router.get("/models")
+def list_models(llm: LLMService = Depends(get_llm_service)) -> dict[str, list[str]]:
+    """Модели, доступные по ключу."""
+    return {"models": llm.list_models()}

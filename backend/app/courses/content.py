@@ -16,13 +16,14 @@ class SectionContentIn(BaseModel):
     questions: list[Question] = []
     source_chunk_ids: list[int] = []
     missing_info: list[str] = []
+    conflicts: list[str] = []
 
     @field_validator("title", "intro", "content_md")
     @classmethod
     def strip_text(cls, value: str) -> str:
         return value.strip()
 
-    @field_validator("summary", "missing_info")
+    @field_validator("summary", "missing_info", "conflicts")
     @classmethod
     def drop_blank(cls, value: list[str]) -> list[str]:
         return [item.strip() for item in value if item and item.strip()]
@@ -38,6 +39,7 @@ class ContentPatch(BaseModel):
     summary: list[str] | None = None
     questions: list[Question] | None = None
     missing_info: list[str] | None = None
+    conflicts: list[str] | None = None
 
 
 def merge_content(current: dict[str, Any], patch: ContentPatch) -> dict[str, Any]:
@@ -91,4 +93,10 @@ def export_markdown(course: dict[str, Any]) -> str:
             out.append("")
         if c.get("missing_info"):
             out += ["### Чего не хватает в документе", ""] + [f"- {item}" for item in c["missing_info"]] + [""]
+        if c.get("conflicts"):
+            out += ["### Противоречия между документами", ""] + [f"- {item}" for item in c["conflicts"]] + [""]
+        if section.get("sources"):
+            out += ["*Источники: " + "; ".join(
+                s["file"] + (f" ({s['pages']})" if s.get("pages") else "") for s in section["sources"]
+            ) + "*", ""]
     return "\n".join(out).rstrip() + "\n"

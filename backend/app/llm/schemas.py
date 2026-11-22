@@ -54,3 +54,4 @@ class SectionContent(BaseModel):
     questions: list[Question] = []
     source_chunk_ids: list[int] = Field(min_length=1)
     missing_info: list[str] = []
+    conflicts: list[str] = []

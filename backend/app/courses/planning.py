@@ -16,6 +16,24 @@ class SourceChunk:
     page_from: int | None
     page_to: int | None
     text: str
+    document_name: str | None = None  # заполняется, только если курс строится из нескольких документов
+
+
+def pages_text(ranges: list[tuple[int | None, int | None]]) -> str:
+    """Страницы из диапазонов фрагментов одной строкой: «стр. 3-5, 8»."""
+    pages = sorted({p for a, b in ranges if a for p in range(a, (b or a) + 1)})
+    if not pages:
+        return ""
+    parts: list[str] = []
+    start = prev = pages[0]
+    for p in pages[1:] + [None]:
+        if p is not None and p == prev + 1:
+            prev = p
+            continue
+        parts.append(str(start) if start == prev else f"{start}-{prev}")
+        if p is not None:
+            start = prev = p
+    return "стр. " + ", ".join(parts)
 
 
 def pages_label(c: SourceChunk) -> str:
@@ -33,7 +51,8 @@ def format_chunks(chunks: list[SourceChunk], max_chars: int) -> tuple[str, list[
     used: list[int] = []
     left = max_chars
     for c in chunks:
-        header = f"[Фрагмент {c.id}{pages_label(c)}]\n"
+        source = f", файл «{c.document_name}»" if c.document_name else ""
+        header = f"[Фрагмент {c.id}{source}{pages_label(c)}]\n"
         room = left - len(header)
         if room < 200 and parts: 
             break
@@ -48,20 +67,83 @@ def format_chunks(chunks: list[SourceChunk], max_chars: int) -> tuple[str, list[
     return "\n\n".join(parts), used
 
 
+MIN_EXCERPT = 80  # меньше этого начало фрагмента в обзоре не сокращаем
+
+
+def _head(c: SourceChunk) -> str:
+    source = f"{c.document_name} / " if c.document_name else ""
+    return f"[{c.id}] {source}{(c.heading or 'без заголовка').strip()}"
+
+
+def overview_groups(chunks: list[SourceChunk], max_chars: int) -> list[list[SourceChunk]]:
+    """Как показать документы модели при составлении плана.
+    Пока обзор помещается в max_chars, каждый фрагмент идёт отдельной записью. Если документов много
+    и обзор не помещается, соседние фрагменты одного документа объединяются: сначала с одинаковым
+    заголовком, затем попарно, пока обзор не поместится. В обзор от группы идёт номер первого фрагмента."""
+    groups = [[c] for c in chunks]
+
+    def needed() -> int:
+        return sum(len(_head(g[0])) + MIN_EXCERPT + 8 for g in groups)
+
+    if needed() <= max_chars:
+        return groups
+
+    merged: list[list[SourceChunk]] = []
+    for c in chunks:
+        last = merged[-1][-1] if merged else None
+        if last and last.document_name == c.document_name and c.heading and last.heading == c.heading:
+            merged[-1].append(c)
+        else:
+            merged.append([c])
+    groups = merged
+
+    while needed() > max_chars:
+        step: list[list[SourceChunk]] = []
+        i, changed = 0, False
+        while i < len(groups):
+            nxt = groups[i + 1] if i + 1 < len(groups) else None
+            if nxt and nxt[0].document_name == groups[i][0].document_name:
+                step.append(groups[i] + nxt)
+                i += 2
+                changed = True
+            else:
+                step.append(groups[i])
+                i += 1
+        if not changed:
+            break  # дальше объединять нечего: в каждом документе осталась одна группа
+        groups = step
+    return groups
+
+
 def outline_overview(chunks: list[SourceChunk], max_chars: int) -> str:
-    """Обзор документа для плана курса: «[номер] заголовок: начало текста»."""
+    """Обзор документов для плана курса: «[номер] файл / заголовок: начало текста»."""
     if not chunks:
         return ""
-    heads = [f"[{c.id}] {(c.heading or 'без заголовка').strip()}: " for c in chunks]
+    groups = overview_groups(chunks, max_chars)
+    heads = [_head(g[0]) + (f" (фрагментов: {len(g)})" if len(g) > 1 else "") + ": " for g in groups]
     fixed = sum(len(h) + 1 for h in heads)
-    excerpt = max(80, (max_chars - fixed) // len(chunks))
+    excerpt = max(MIN_EXCERPT, (max_chars - fixed) // len(groups))
     lines = []
-    for head, c in zip(heads, chunks):
-        text = " ".join(c.text.split())
+    for head, g in zip(heads, groups):
+        text = " ".join(g[0].text.split())
         if len(text) > excerpt:
             text = text[:excerpt].rsplit(" ", 1)[0] + "…"
         lines.append(head + text)
     return "\n".join(lines)
+
+
+def expand_groups(outline: CourseOutline, groups: list[list[SourceChunk]]) -> CourseOutline:
+    """Номер, под которым в обзоре шла группа, заменить на все фрагменты группы."""
+    by_first = {g[0].id: [c.id for c in g] for g in groups if len(g) > 1}
+    if not by_first:
+        return outline
+    sections = []
+    for s in outline.sections:
+        ids: list[int] = []
+        for i in s.chunk_ids:
+            ids += by_first.get(i, [i])
+        sections.append(s.model_copy(update={"chunk_ids": list(dict.fromkeys(ids))}))
+    return outline.model_copy(update={"sections": sections})
 
 
 def clean_outline(outline: CourseOutline, valid_ids: set[int]) -> CourseOutline:

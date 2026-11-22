@@ -20,7 +20,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     upload_dir: Path = Path("/data/uploads")
-    max_upload_mb: int = 25
+    max_upload_mb: int = 5
+    max_documents_per_course: int = 10
     min_text_chars: int = 50
 
     chunk_target_words: int = 600
