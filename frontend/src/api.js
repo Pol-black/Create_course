@@ -82,4 +82,11 @@ export const regenerateSection = async (id, hint) =>
 
 export const generateCourse = async (documentId, replace = false) =>
   handle(await fetch(`${BASE}/documents/${documentId}/course/generate?replace=${replace}`, { method: 'POST' }))
+// Один курс из нескольких документов
+export const generateCourseFrom = async (documentIds, replace = false) =>
+  handle(await fetch(`${BASE}/courses/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ document_ids: documentIds, replace }),
+  }))
 export const getLlmModels = async () => handle(await fetch(`${BASE}/llm/models`))

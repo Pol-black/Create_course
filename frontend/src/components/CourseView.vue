@@ -199,7 +199,13 @@ const letter = (i) => String.fromCharCode(1040 + i) // А, Б, В…
           <strong>Цели изучения</strong>
           <ul><li v-for="(g, i) in course.goals" :key="i">{{ g }}</li></ul>
         </div>
-        <p v-if="course.document" class="hint">Источник: {{ course.document.file_name }}</p>
+        <p v-if="course.documents && course.documents.length" class="hint">
+          {{ course.documents.length > 1 ? 'Источники' : 'Источник' }}: {{ course.documents.map((d) => d.file_name).join(', ') }}
+        </p>
+        <div v-if="course.conflicts_count" class="alert warn">
+          <strong>Документы противоречат друг другу: найдено расхождений — {{ course.conflicts_count }}.</strong>
+          Они отмечены в разделах ниже. Проверьте их по исходным файлам и решите, какой вариант верен.
+        </div>
       </template>
       <form v-else class="editor" @submit.prevent="saveMeta">
         <label>Название курса<input v-model="metaEdit.title" type="text" /></label>
@@ -322,6 +328,22 @@ const letter = (i) => String.fromCharCode(1040 + i) // А, Б, В…
               <p v-if="revealed[i]" class="hint">{{ q.explanation }}</p>
             </div>
           </div>
+
+          <div v-if="section.content.conflicts && section.content.conflicts.length" class="alert warn">
+            <strong>Документы противоречат друг другу:</strong>
+            <ul><li v-for="(m, i) in section.content.conflicts" :key="i">{{ m }}</li></ul>
+          </div>
+
+          <div v-if="section.check && section.check.unknown_files && section.check.unknown_files.length" class="alert warn">
+            В тексте указан источник, которого нет среди файлов курса: {{ section.check.unknown_files.join('; ') }}.
+          </div>
+
+          <p v-if="section.sources && section.sources.length" class="hint">
+            Источники раздела:
+            <span v-for="(s, i) in section.sources" :key="i">
+              {{ s.file }}<template v-if="s.pages"> ({{ s.pages }})</template><template v-if="i < section.sources.length - 1">; </template>
+            </span>
+          </p>
 
           <div v-if="section.content.missing_info.length" class="alert warn">
             <strong>В документе не хватает данных:</strong>

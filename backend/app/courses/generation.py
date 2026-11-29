@@ -36,13 +36,28 @@ INTERRUPTED_MESSAGE = "Генерация была прервана переза
 
 # данные
 
-def source_of(chunk: Chunk) -> planning.SourceChunk:
-    return planning.SourceChunk(chunk.id, chunk.position, chunk.heading, chunk.page_from, chunk.page_to, chunk.text)
+def source_of(chunk: Chunk, document_name: str | None = None) -> planning.SourceChunk:
+    return planning.SourceChunk(
+        chunk.id, chunk.position, chunk.heading, chunk.page_from, chunk.page_to, chunk.text, document_name
+    )
 
 
-def load_sources(session: Session, document_id: int) -> list[planning.SourceChunk]:
-    rows = session.scalars(select(Chunk).where(Chunk.document_id == document_id).order_by(Chunk.position))
-    return [source_of(c) for c in rows]
+def load_sources(session: Session, document_ids: list[int]) -> list[planning.SourceChunk]:
+    """Фрагменты всех документов курса: сначала первого документа, потом второго и т. д. Если документов
+    несколько, у каждого фрагмента есть имя файла (оно попадёт в запрос к модели)."""
+    multi = len(document_ids) > 1
+    names = dict(session.execute(select(Document.id, Document.file_name).where(Document.id.in_(document_ids))).all())
+    result: list[planning.SourceChunk] = []
+    for doc_id in document_ids:
+        rows = session.scalars(select(Chunk).where(Chunk.document_id == doc_id).order_by(Chunk.position))
+        result += [source_of(c, names.get(doc_id) if multi else None) for c in rows]
+    return result
+
+
+def check_enabled_for(session: Session, document_ids: list[int]) -> bool:
+    """Проверка на выдумки выключена, только если пользователь выключил её у всех документов курса."""
+    flags = session.scalars(select(Document.check_enabled).where(Document.id.in_(document_ids))).all()
+    return any(flags)
 
 
 def is_placeholder(version: SectionVersion | None) -> bool:
@@ -67,7 +82,7 @@ def store_generated(
         session.execute(delete(section_version_chunk).where(section_version_chunk.c.section_version_id == current.id))
         valid = session.scalars(
             select(Chunk.id).where(Chunk.id.in_(content["source_chunk_ids"]),
-                                   Chunk.document_id == session.get(Course, section.course_id).document_id)
+                                   Chunk.document_id.in_(service.course_document_ids(session, section.course_id)))
         ).all()
         if valid:
             session.execute(section_version_chunk.insert(), [{"section_version_id": current.id, "chunk_id": c} for c in valid])
@@ -81,7 +96,7 @@ def store_generated(
 
 
 def write_section(
-    session: Session, section: Section, course: Course, document: Document,
+    session: Session, section: Section, course: Course, document_ids: list[int],
     chunks: list[planning.SourceChunk], llm: LLMService, hint: str = "",
 ) -> GenerationResult:
     """Один раздел: текст источников -> модель -> проверка -> запись. Общая часть для создания и повтора."""
@@ -93,11 +108,14 @@ def write_section(
     data = result.data.model_dump()  # type: ignore[union-attr]
     # Источники: только те фрагменты, которые мы реально передали модели
     data["source_chunk_ids"] = [i for i in dict.fromkeys(data["source_chunk_ids"]) if i in used] or used
-    if document.check_enabled:
+    if check_enabled_for(session, document_ids):
         by_id = {c.id: c.text for c in chunks}
-        check = verify.check_section(data, "\n".join(by_id[i] for i in used), set(used))
+        known_files = None
+        if len(document_ids) > 1:
+            known_files = list(session.scalars(select(Document.file_name).where(Document.id.in_(document_ids))))
+        check = verify.check_section(data, "\n".join(by_id[i] for i in used), set(used), known_files)
         check["unknown_chunk_ids"] = [i for i in result.data.source_chunk_ids if i not in used]  # type: ignore[union-attr]
-        check["ok"] = not check["unsupported"] and not check["unknown_chunk_ids"]
+        check["ok"] = not check["unsupported"] and not check["unknown_chunk_ids"] and not check.get("unknown_files")
     else:
         check = {"ok": True, "skipped": True}
     store_generated(session, section, data, result, check, hint)
@@ -106,32 +124,56 @@ def write_section(
 
 # создание курса
 
-def start_course_generation(session: Session, document_id: int, replace: bool = False) -> Course:
-    """Проверить условия и создать пустой курс со статусом GENERATING. Саму генерацию запускает API в фоне."""
-    document = session.get(Document, document_id)
-    if document is None:
-        raise AppError("Документ не найден", 404, "not_found")
-    if document.status != DocumentStatus.PROCESSED:
-        raise AppError("Сначала обработайте документ: нажмите «Обработать»", 409, "not_processed")
+def start_course_generation(
+    session: Session, document_ids: list[int] | None = None, replace: bool = False,
+) -> Course:
+    """Проверить условия и создать пустой курс из одного или нескольких документов со статусом GENERATING.
+    Саму генерацию запускает API в фоне. Если документы не названы, берутся все обработанные.
+    «Тот же курс» - курс из ровно такого же набора документов."""
+    if document_ids is None:
+        document_ids = list(session.scalars(
+            select(Document.id).where(Document.status == DocumentStatus.PROCESSED).order_by(Document.id)
+        ))
+    ids = list(dict.fromkeys(document_ids))
+    if not ids:
+        raise AppError("Нет обработанных документов: загрузите файлы и нажмите «Обработать»", 422, "no_documents")
+    if len(ids) > settings.max_documents_per_course:
+        raise AppError(
+            f"В один курс можно взять не больше {settings.max_documents_per_course} документов, сейчас {len(ids)}. "
+            "Удалите лишние документы", 422, "too_many_documents",
+        )
+    documents = {d.id: d for d in session.scalars(select(Document).where(Document.id.in_(ids)))}
+    missing = [i for i in ids if i not in documents]
+    if missing:
+        raise AppError(f"Документ не найден: {', '.join(map(str, missing))}", 404, "not_found")
+    not_ready = [documents[i].file_name for i in ids if documents[i].status != DocumentStatus.PROCESSED]
+    if not_ready:
+        raise AppError(
+            "Сначала обработайте документы (кнопка «Обработать»): " + ", ".join(f"«{n}»" for n in not_ready),
+            409, "not_processed",
+        )
     if not settings.llm_api_key:
         raise LLMError(
             "Не задан ключ LLM_API_KEY. Укажите ключ в файле .env и перезапустите backend",
             code="llm_no_api_key", status_code=503,
         )
-    existing = list(session.scalars(select(Course).where(Course.document_id == document_id)))
+    existing = service.courses_with_documents(session, ids)
     if any(c.status == CourseStatus.GENERATING for c in existing):
-        raise AppError("Курс для этого документа уже создаётся", 409, "already_generating")
+        raise AppError("Такой курс уже создаётся", 409, "already_generating")
     if existing and not replace:
-        raise AppError("Для этого документа курс уже создан", 409, "course_exists")
+        raise AppError("Курс из этого набора документов уже создан", 409, "course_exists")
     for course in existing:
         session.delete(course)
     session.flush()
-    course = Course(
-        document_id=document_id, title=document.file_name, description="", goals=[], status=CourseStatus.GENERATING,
-    )
+    title = documents[ids[0]].file_name if len(ids) == 1 else f"Курс из документов: {len(ids)}"
+    course = Course(title=title, description="", goals=[], status=CourseStatus.GENERATING)
     session.add(course)
+    session.flush()
+    service.link_documents(session, course.id, ids)
     session.commit()
-    write_log(document_id, Stage.OUTLINE, "Создание курса запущено пользователем")
+    for doc_id in ids:
+        write_log(doc_id, Stage.OUTLINE, "Создание курса запущено пользователем"
+                  + (f" (документов в курсе: {len(ids)})" if len(ids) > 1 else ""))
     return course
 
 
@@ -147,12 +189,14 @@ def mark_course_failed(course_id: int, message: str) -> None:
 
 
 def make_outline(llm: LLMService, chunks: list[planning.SourceChunk]) -> CourseOutline:
+    groups = planning.overview_groups(chunks, settings.llm_max_input_chars)
     outline = llm.generate(
         "course_outline", CourseOutline,
         chunks=planning.outline_overview(chunks, settings.llm_max_input_chars),
     ).data
+    outline = planning.expand_groups(outline, groups)  
     try:
-        return planning.clean_outline(outline, {c.id for c in chunks}) 
+        return planning.clean_outline(outline, {c.id for c in chunks})
     except ValueError as exc:
         raise LLMError(f"Модель составила неверный план курса: {exc}. Повторите создание курса",
                        code="llm_bad_outline") from exc
@@ -173,11 +217,13 @@ def run_course_generation(course_id: int, llm: LLMService | None = None) -> None
 def _run(course_id: int, llm: LLMService) -> None:
     with SessionLocal() as session:
         course = session.get(Course, course_id)
-        document = session.get(Document, course.document_id)
-        doc_id = document.id
-        chunks = load_sources(session, doc_id)
+        doc_ids = service.course_document_ids(session, course_id)
+        if not doc_ids:
+            raise LLMError("У курса нет документов: создайте курс заново", code="no_documents", status_code=409)
+        doc_id = doc_ids[0]  # журнал ведётся по первому документу курса
+        chunks = load_sources(session, doc_ids)
         if not chunks:
-            raise LLMError("У документа нет фрагментов: сначала нажмите «Обработать»", code="no_chunks", status_code=409)
+            raise LLMError("У документов нет фрагментов: сначала нажмите «Обработать»", code="no_chunks", status_code=409)
 
         # 1. План курса
         with log_stage(doc_id, Stage.OUTLINE, "План курса"):
@@ -189,8 +235,7 @@ def _run(course_id: int, llm: LLMService) -> None:
             session.delete(old)
         session.flush()
 
-        # Разделы появляются сразу (статус GENERATING): страница курса показывает ход работы.
-        # В каждом уже лежат фрагменты-источники из плана, чтобы раздел можно было сгенерировать повторно.
+        # Разделы появляются сразу (статус GENERATING).
         sections: list[tuple[int, list[int]]] = []
         for position, item in enumerate(outline.sections):
             section = Section(course_id=course_id, position=position, title=item.title.strip(), status=SectionStatus.GENERATING)
@@ -218,11 +263,10 @@ def _run(course_id: int, llm: LLMService) -> None:
                 session.commit()
                 continue
             course = session.get(Course, course_id)
-            document = session.get(Document, doc_id)
             title = section.title
             try:
                 with log_stage(doc_id, Stage.SECTION, f"Раздел {number}/{len(sections)} «{title}»"):
-                    write_section(session, section, course, document, [by_id[i] for i in chunk_ids], llm)
+                    write_section(session, section, course, doc_ids, [by_id[i] for i in chunk_ids], llm)
                 session.commit()
             except LLMError as exc:
                 session.rollback()
@@ -265,7 +309,7 @@ def source_chunks(session: Session, section: Section) -> list[planning.SourceChu
     """Фрагменты раздела: те, на которые он ссылается; если ссылок нет - весь документ."""
     course = session.get(Course, section.course_id)
     ids = service.current_content(session, section).get("source_chunk_ids") or []
-    chunks = load_sources(session, course.document_id)
+    chunks = load_sources(session, service.course_document_ids(session, course.id))
     return [c for c in chunks if c.id in ids] if ids else chunks
 
 
@@ -273,15 +317,15 @@ def regenerate_section(session: Session, section_id: int, hint: str = "", llm: L
     """Заново написать один раздел. Остальной курс не меняется, прежний текст остаётся в истории версий."""
     section = service.get_section(session, section_id)
     course = session.get(Course, section.course_id)
-    document = session.get(Document, course.document_id)
+    doc_ids = service.course_document_ids(session, course.id)
     llm = llm or get_llm_service()
     chunks = source_chunks(session, section)
     if not chunks:
-        raise AppError("У документа нет фрагментов: сначала нажмите «Обработать»", 409, "no_chunks")
-    write_section(session, section, course, document, chunks, llm, hint.strip())
+        raise AppError("У документов нет фрагментов: сначала нажмите «Обработать»", 409, "no_chunks")
+    write_section(session, section, course, doc_ids, chunks, llm, hint.strip())
     if course.status == CourseStatus.FAILED and section.status != SectionStatus.FAILED:
         course.status = CourseStatus.READY  # курс снова пригоден: хотя бы раздел получился
         course.error_message = None
     session.commit()
-    write_log(document.id, Stage.SECTION, f"Раздел «{section.title}» сгенерирован заново")
+    write_log(doc_ids[0], Stage.SECTION, f"Раздел «{section.title}» сгенерирован заново")
     return section

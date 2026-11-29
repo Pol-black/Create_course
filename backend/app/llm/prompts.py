@@ -1,5 +1,5 @@
 """
-Промпты лежат в app/llm/prompts/<имя>.system.txt и <имя>.user.txt.
+Тексты промптов лежат в backend/prompts/<имя>.system.txt и <имя>.user.txt.
 Переменные подставляются через string.Template: $text, $chunks и т. д.
 Не через {text}: в промптах есть примеры JSON с фигурными скобками.
 """
@@ -9,7 +9,8 @@ from string import Template
 
 from app.llm.errors import LLMError
 
-PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 
 def load_prompt(name: str, **variables: object) -> tuple[str, str]:

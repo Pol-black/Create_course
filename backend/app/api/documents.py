@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.courses import service
 from app.db import get_db
 from app.errors import AppError
 from app.files import save_upload
@@ -210,6 +211,7 @@ def delete_document(doc_id: int, session: Session = Depends(get_db)) -> None:
     if doc.status == DocumentStatus.PROCESSING:
         raise AppError("Документ обрабатывается: дождитесь окончания и удалите его снова", 409, "already_processing")
     path = doc.file_path
+    service.delete_courses_only_of(session, doc_id) 
     session.delete(doc)
     session.commit()
     delete_file(path)

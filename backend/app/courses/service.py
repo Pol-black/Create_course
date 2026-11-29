@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.courses import content as C
+from app.courses.planning import pages_text
 from app.errors import AppError
 from app.models import (
     Author,
@@ -18,6 +19,7 @@ from app.models import (
     Section,
     SectionStatus,
     SectionVersion,
+    course_document,
     section_version_chunk,
 )
 
@@ -49,7 +51,9 @@ def get_section(session: Session, section_id: int) -> Section:
 
 # чтение
 
-def section_view(section: Section, version: SectionVersion | None, versions_count: int) -> dict[str, Any]:
+def section_view(
+    section: Section, version: SectionVersion | None, versions_count: int, sources: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     return {
         "id": section.id,
         "position": section.position,
@@ -63,7 +67,77 @@ def section_view(section: Section, version: SectionVersion | None, versions_coun
         "model": version.model if version else None,
         "updated_at": section.updated_at.isoformat(),
         "content": version.content if version else C.empty_content(section.title),
+        "sources": sources or [],  
     }
+
+
+# источники разделов
+
+def section_sources(session: Session, version_ids: list[int]) -> dict[int, list[dict[str, str]]]:
+    """Для каждой версии раздела: файлы и страницы фрагментов, на которых она основана."""
+    if not version_ids:
+        return {}
+    rows = session.execute(
+        select(section_version_chunk.c.section_version_id, Document.id, Document.file_name, Chunk.page_from, Chunk.page_to)
+        .join(Chunk, Chunk.id == section_version_chunk.c.chunk_id)
+        .join(Document, Document.id == Chunk.document_id)
+        .where(section_version_chunk.c.section_version_id.in_(version_ids))
+        .order_by(Document.id, Chunk.position)
+    ).all()
+    grouped: dict[int, dict[str, list[tuple[int | None, int | None]]]] = {}
+    for version_id, _doc_id, name, page_from, page_to in rows:
+        grouped.setdefault(version_id, {}).setdefault(name, []).append((page_from, page_to))
+    return {
+        v: [{"file": name, "pages": pages_text(ranges)} for name, ranges in files.items()]
+        for v, files in grouped.items()
+    }
+
+
+# документы курса
+
+def course_document_ids(session: Session, course_id: int) -> list[int]:
+    """Номера документов курса в порядке их добавления."""
+    return list(session.scalars(
+        select(course_document.c.document_id).where(course_document.c.course_id == course_id)
+        .order_by(course_document.c.position)
+    ))
+
+
+def link_documents(session: Session, course_id: int, document_ids: list[int]) -> None:
+    session.execute(
+        course_document.insert(),
+        [{"course_id": course_id, "document_id": d, "position": i} for i, d in enumerate(document_ids)],
+    )
+
+
+def courses_with_documents(session: Session, document_ids: list[int]) -> list[Course]:
+    """Курсы, составленные ровно из этого набора документов (порядок не важен)."""
+    wanted = set(document_ids)
+    rows = session.execute(
+        select(course_document.c.course_id, course_document.c.document_id).where(
+            course_document.c.course_id.in_(
+                select(course_document.c.course_id).where(course_document.c.document_id.in_(wanted))
+            )
+        )
+    ).all()
+    sets: dict[int, set[int]] = {}
+    for course_id, document_id in rows:
+        sets.setdefault(course_id, set()).add(document_id)
+    ids = [c for c, docs in sets.items() if docs == wanted]
+    return list(session.scalars(select(Course).where(Course.id.in_(ids)))) if ids else []
+
+
+def delete_courses_only_of(session: Session, document_id: int) -> int:
+    """Удалить курсы, у которых этот документ единственный (при удалении документа). Курсы из нескольких
+    документов остаются: из них уходит только этот документ."""
+    single = select(course_document.c.course_id).group_by(course_document.c.course_id).having(func.count() == 1)
+    mine = select(course_document.c.course_id).where(
+        course_document.c.document_id == document_id, course_document.c.course_id.in_(single)
+    )
+    courses = list(session.scalars(select(Course).where(Course.id.in_(mine))))
+    for course in courses:
+        session.delete(course)
+    return len(courses)
 
 
 def course_view(session: Session, course: Course) -> dict[str, Any]:
@@ -82,7 +156,14 @@ def course_view(session: Session, course: Course) -> dict[str, Any]:
                 select(SectionVersion.section_id, func.count()).where(SectionVersion.section_id.in_(ids)).group_by(SectionVersion.section_id)
             ).all()
         )
-    document = session.get(Document, course.document_id)
+    sources = section_sources(session, [v.id for v in versions.values()])
+    conflicts_count = sum(len((v.content or {}).get("conflicts") or []) for v in versions.values())
+    documents = session.execute(
+        select(Document.id, Document.file_name)
+        .join(course_document, course_document.c.document_id == Document.id)
+        .where(course_document.c.course_id == course.id)
+        .order_by(course_document.c.position)
+    ).all()
     return {
         "id": course.id,
         "title": course.title,
@@ -90,35 +171,45 @@ def course_view(session: Session, course: Course) -> dict[str, Any]:
         "goals": list(course.goals or []),
         "status": course.status.value,
         "error_message": course.error_message,
-        "document": {"id": document.id, "file_name": document.file_name} if document else None,
+        "documents": [{"id": d_id, "file_name": name} for d_id, name in documents],
+        "conflicts_count": conflicts_count,
         "created_at": course.created_at.isoformat(),
         "updated_at": course.updated_at.isoformat(),
         "sections": [
-            section_view(s, versions.get(s.current_version_id), counts.get(s.id, 0)) for s in sections
+            section_view(
+                s, versions.get(s.current_version_id), counts.get(s.id, 0), sources.get(s.current_version_id)
+            )
+            for s in sections
         ],
     }
 
 
 def list_courses(session: Session) -> list[dict[str, Any]]:
     rows = session.execute(
-        select(Course, Document.file_name, func.count(Section.id))
-        .join(Document, Document.id == Course.document_id)
+        select(Course, func.count(Section.id))
         .outerjoin(Section, Section.course_id == Course.id)
-        .group_by(Course.id, Document.file_name)
+        .group_by(Course.id)
         .order_by(Course.id.desc())
     ).all()
+    docs: dict[int, list[tuple[int, str]]] = {}
+    for course_id, document_id, name in session.execute(
+        select(course_document.c.course_id, Document.id, Document.file_name)
+        .join(Document, Document.id == course_document.c.document_id)
+        .order_by(course_document.c.course_id, course_document.c.position)
+    ):
+        docs.setdefault(course_id, []).append((document_id, name))
     return [
         {
             "id": c.id,
             "title": c.title,
             "description": c.description or "",
             "status": c.status.value,
-            "document_id": c.document_id,
-            "document_name": file_name,
+            "document_ids": [d for d, _ in docs.get(c.id, [])],
+            "document_names": [n for _, n in docs.get(c.id, [])],
             "sections_count": count,
             "updated_at": c.updated_at.isoformat(),
         }
-        for c, file_name, count in rows
+        for c, count in rows
     ]
 
 
@@ -149,7 +240,7 @@ def add_version(
     wanted = list(dict.fromkeys(content.get("source_chunk_ids") or []))
     if wanted:
         valid = session.scalars(
-            select(Chunk.id).where(Chunk.document_id == course.document_id, Chunk.id.in_(wanted))
+            select(Chunk.id).where(Chunk.document_id.in_(course_document_ids(session, course.id)), Chunk.id.in_(wanted))
         ).all()
         if valid:
             session.execute(section_version_chunk.insert(), [{"section_version_id": version.id, "chunk_id": c} for c in valid])
@@ -279,7 +370,7 @@ def edit_course(session: Session, course_id: int, title: str | None, description
 
 def create_course(
     session: Session,
-    document_id: int,
+    document_ids: list[int],
     title: str,
     description: str,
     goals: list[str],
@@ -290,12 +381,10 @@ def create_course(
     prompt_name: str | None = None,
 ) -> Course:
     """Сохранить курс целиком."""
-    course = Course(
-        document_id=document_id, title=title, description=description,
-        goals=goals, status=CourseStatus.READY,
-    )
+    course = Course(title=title, description=description, goals=goals, status=CourseStatus.READY)
     session.add(course)
     session.flush()
+    link_documents(session, course.id, document_ids)
     for position, (section_title, content) in enumerate(sections):
         section = Section(course_id=course.id, position=position, title=section_title, status=SectionStatus.READY)
         session.add(section)

@@ -70,3 +70,17 @@ def test_no_text_is_lost_in_chunks():
     paras = prepare_document([Page(1, (BODY + "\n\n") * 10, {})], FileType.TXT)
     chunks = split_into_chunks(paras, target_words=40, max_words=80, min_words=10)
     assert sum(c.words for c in chunks) >= sum(len(p.text.split()) for p in paras if not p.level)
+
+
+def test_hyphen_wrap_cases():
+    from app.files.clean import _join_lines
+
+    assert _join_lines(["обору-", "дования"]) == "оборудования"
+    assert _join_lines(["кто-", "то пришёл"]) == "кто-то пришёл"
+    assert _join_lines(["в Санкт-", "Петербурге"]) == "в Санкт-Петербурге"
+    assert _join_lines(["по-", "русски"]) == "по-русски"
+    assert _join_lines(["из-", "за стола"]) == "из-за стола"
+    assert _join_lines(["кое-", "кто"]) == "кое-кто"
+    assert _join_lines(["модуль-", "1"]) == "модуль-1"
+    assert _join_lines(["алго\u2063", "ритм"]) == "алгоритм"
+    assert _join_lines(["это -", "тире"]) == "это - тире"

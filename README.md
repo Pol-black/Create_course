@@ -107,7 +107,7 @@ docker compose exec backend python -m tests.scripts.check_upload
 | `LLM_JSON_ATTEMPTS` | сколько раз просить модель исправить неверный JSON |
 | `LLM_JSON_MODE` | просить у API режим «только JSON» |
 
-Тексты промптов лежат в `backend/app/llm/prompts/*.txt`. В коде реализована логика повторных попыток (retries) на случай исчерпания лимитов API (Rate Limits).
+Тексты промптов лежат в `backend/prompts/*.txt`. В коде реализована логика повторных попыток (retries) на случай исчерпания лимитов API (Rate Limits).
 
 ## Тесты
 

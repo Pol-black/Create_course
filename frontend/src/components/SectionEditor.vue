@@ -18,6 +18,7 @@ const form = ref({
   content_md: props.content.content_md || '',
   summary: lines(props.content.summary),
   missing_info: lines(props.content.missing_info),
+  conflicts: lines(props.content.conflicts),
   terms: (props.content.terms || []).map((t) => ({ ...t })),
   questions: (props.content.questions || []).map((q) => ({
     question: q.question,
@@ -61,6 +62,7 @@ function save() {
     content_md: f.content_md,
     summary: split(f.summary),
     missing_info: split(f.missing_info),
+    conflicts: split(f.conflicts),
     terms: terms.map((t) => ({ term: t.term.trim(), definition: t.definition.trim() })),
     questions: questions.map((q) => ({
       question: q.question.trim(),
@@ -123,6 +125,10 @@ function save() {
 
     <label>Чего не хватает в документе (по одному в строке)
       <textarea v-model="form.missing_info" rows="2"></textarea>
+    </label>
+
+    <label>Противоречия между документами (по одному в строке; удалите строку, если вопрос решён)
+      <textarea v-model="form.conflicts" rows="2"></textarea>
     </label>
 
     <div v-if="localError || error" class="alert error">{{ localError || error }}</div>

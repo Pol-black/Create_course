@@ -1,32 +1,31 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { getChunks, getDocumentText, getLog } from '../api.js'
+import { useDocumentsStore } from '../stores/documents.js'
 
-const props = defineProps({
-  doc: { type: Object, required: true },
-  tab: { type: String, default: 'text' },
-  version: { type: Number, default: 0 }, // меняется, когда документ обновился
-})
+const docs = useDocumentsStore()
 
-const current = ref(props.tab)
+const current = ref(docs.selected.tab || 'text')
 const text = ref('')
 const chunks = ref([])
 const log = ref([])
 const error = ref('')
 
 async function load() {
+  const doc = docs.selectedDoc
+  if (!doc) return
   error.value = ''
   try {
-    if (current.value === 'text') text.value = props.doc.text_length ? (await getDocumentText(props.doc.id)).text : ''
-    else if (current.value === 'chunks') chunks.value = await getChunks(props.doc.id)
-    else log.value = await getLog(props.doc.id)
+    if (current.value === 'text') text.value = doc.text_length ? (await getDocumentText(doc.id)).text : ''
+    else if (current.value === 'chunks') chunks.value = await getChunks(doc.id)
+    else log.value = await getLog(doc.id)
   } catch (e) {
     error.value = e.message
   }
 }
 
-watch(() => props.tab, (t) => { current.value = t })
-watch(() => [props.doc.id, props.version, current.value], load, { immediate: true })
+watch(() => docs.selected.tab, (t) => { current.value = t })
+watch(() => [docs.selectedDoc?.id, docs.version, current.value], load, { immediate: true })
 
 function pages(c) {
   if (!c.page_from) return ''
@@ -35,8 +34,8 @@ function pages(c) {
 </script>
 
 <template>
-  <div class="card">
-    <h2>{{ doc.file_name }}</h2>
+  <div v-if="docs.selectedDoc" class="card">
+    <h2>{{ docs.selectedDoc.file_name }}</h2>
     <div class="tabs">
       <button :class="{ active: current === 'text' }" @click="current = 'text'">Текст</button>
       <button :class="{ active: current === 'chunks' }" @click="current = 'chunks'">Фрагменты</button>
@@ -45,34 +44,36 @@ function pages(c) {
 
     <div v-if="error" class="alert error">{{ error }}</div>
 
-    <template v-if="current === 'text'">
-      <p v-if="!text" class="hint">Текст появится после обработки.</p>
-      <pre v-else class="text-preview">{{ text }}</pre>
-    </template>
+    <pre v-else-if="current === 'text'" class="text-preview">{{ text || 'Текста нет.' }}</pre>
 
-    <template v-else-if="current === 'chunks'">
-      <p v-if="!chunks.length" class="hint">Фрагментов пока нет.</p>
+    <div v-else-if="current === 'chunks'">
+      <p v-if="!chunks.length" class="hint">Фрагментов нет.</p>
       <div v-for="c in chunks" :key="c.id" class="chunk">
-        <div class="chunk-head">
-          <strong>№{{ c.position }}. {{ c.heading || 'Без заголовка' }}</strong>
-          <span class="hint">{{ pages(c) }} · {{ c.words }} слов</span>
+        <div class="chunk-meta">
+          #{{ c.position + 1 }}
+          <span v-if="c.heading"> — {{ c.heading }}</span>
+          <span v-if="pages(c)" class="hint"> {{ pages(c) }}</span>
         </div>
         <pre class="text-preview">{{ c.text }}</pre>
       </div>
-    </template>
+    </div>
 
-    <template v-else>
-      <p v-if="!log.length" class="hint">Записей нет.</p>
+    <div v-else>
+      <p v-if="!log.length" class="hint">Записей в журнале нет.</p>
       <table v-else>
+        <thead>
+          <tr><th>Этап</th><th>Уровень</th><th>Сообщение</th><th>мс</th><th>Когда</th></tr>
+        </thead>
         <tbody>
-          <tr v-for="r in log" :key="r.id">
-            <td>{{ new Date(r.created_at).toLocaleTimeString('ru-RU') }}</td>
-            <td>{{ r.stage }}</td>
-            <td>{{ r.level }}</td>
-            <td>{{ r.message }}<span v-if="r.duration_ms != null" class="hint"> ({{ r.duration_ms }} мс)</span></td>
+          <tr v-for="row in log" :key="row.id">
+            <td>{{ row.stage }}</td>
+            <td>{{ row.level }}</td>
+            <td>{{ row.message }}</td>
+            <td>{{ row.duration_ms ?? '—' }}</td>
+            <td>{{ new Date(row.created_at).toLocaleString('ru-RU') }}</td>
           </tr>
         </tbody>
       </table>
-    </template>
+    </div>
   </div>
 </template>

@@ -25,6 +25,14 @@ class NewSection(BaseModel):
     title: str = Field(min_length=1)
 
 
+class GenerateIn(BaseModel):
+    document_ids: list[int] | None = Field(
+        default=None, min_length=1,
+        description="Документы курса. Не указаны - берутся все обработанные документы",
+    )
+    replace: bool = False
+
+
 class RegenerateIn(BaseModel):
     hint: str = Field(default="", max_length=2000)
 
@@ -78,6 +86,17 @@ def export_course(course_id: int, session: Session = Depends(get_db)) -> Respons
 
 # создание курса через LLM
 
+@router.post("/courses/generate", status_code=202)
+def generate_course_from_documents(
+    body: GenerateIn, background: BackgroundTasks, session: Session = Depends(get_db),
+) -> dict:
+    """Создать ОДИН курс из всех обработанных документов (или из указанных) через LLM: общий план и
+    разделы. Работает в фоне, прогресс виден в статусах курса и разделов."""
+    course = generation.start_course_generation(session, body.document_ids, body.replace)
+    background.add_task(generation.run_course_generation, course.id)
+    return service.course_view(session, course)
+
+
 @router.post("/documents/{document_id}/course/generate", status_code=202)
 def generate_course(
     document_id: int,
@@ -85,11 +104,10 @@ def generate_course(
     replace: bool = Query(False, description="Заменить уже созданный курс"),
     session: Session = Depends(get_db),
 ) -> dict:
-    """Создать курс через LLM: план и разделы. Работает в фоне, прогресс виден в статусах курса и разделов."""
-    course = generation.start_course_generation(session, document_id, replace)
+    """Курс из одного документа (то же, что POST /courses/generate с одним документом)."""
+    course = generation.start_course_generation(session, [document_id], replace)
     background.add_task(generation.run_course_generation, course.id)
     return service.course_view(session, course)
-
 
 
 # разделы

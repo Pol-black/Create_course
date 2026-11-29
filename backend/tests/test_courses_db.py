@@ -44,12 +44,13 @@ def course(client):
 
         # 2. Создаем курс
         c = Course(
-            document_id=doc.id, 
             title="Тестовый курс", 
             status="READY", 
             goals=[]  
         )
         s.add(c)
+        s.flush()
+        service.link_documents(s, c.id, [doc.id])  # курс связан с документом таблицей course_document
         s.commit()
 
         s1 = service.add_section(s, c.id, "Раздел 1")
@@ -78,7 +79,9 @@ def course(client):
     
     # Очистка после теста 
     with SessionLocal() as s:
-        for doc in s.query(Document).filter(Document.id == data["document"]["id"]):
+        for c in s.query(Course).filter(Course.id == data["id"]):
+            s.delete(c)  # курс не удаляется вместе с документом (связь через course_document), поэтому отдельно
+        for doc in s.query(Document).filter(Document.id.in_([d["id"] for d in data["documents"]])):
             s.delete(doc)
         s.commit()
 

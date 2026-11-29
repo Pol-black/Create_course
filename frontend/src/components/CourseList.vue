@@ -1,12 +1,17 @@
 <script setup>
 import { ref } from 'vue'
 import { deleteCourse } from '../api.js'
+import { useCoursesStore } from '../stores/courses.js'
+import { refreshAll } from '../stores/refreshAll.js'
 
-defineProps({ courses: { type: Array, required: true } })
-const emit = defineEmits(['open', 'changed'])
+const coursesStore = useCoursesStore()
 
 const busy = ref(false)
 const error = ref('')
+
+function openCourse(id) {
+  location.hash = `#/courses/${id}`
+}
 
 async function run(action) {
   busy.value = true
@@ -20,11 +25,10 @@ async function run(action) {
   }
 }
 
-
 async function remove(course) {
   if (!confirm(`Удалить курс «${course.title}» со всеми разделами и версиями?`)) return
   await run(() => deleteCourse(course.id))
-  emit('changed')
+  await refreshAll()
 }
 
 const when = (iso) => new Date(iso).toLocaleString('ru-RU')
@@ -41,24 +45,24 @@ const when = (iso) => new Date(iso).toLocaleString('ru-RU')
     </p>
 
     <div v-if="error" class="alert error">{{ error }}</div>
-    <p v-if="!courses.length" class="hint">Курсов пока нет.</p>
+    <p v-if="!coursesStore.courses.length" class="hint">Курсов пока нет.</p>
 
     <table v-else>
       <thead>
-        <tr><th>Курс</th><th>Документ</th><th>Разделов</th><th>Изменён</th><th></th></tr>
+        <tr><th>Курс</th><th>Документы</th><th>Разделов</th><th>Изменён</th><th></th></tr>
       </thead>
       <tbody>
-        <tr v-for="c in courses" :key="c.id">
+        <tr v-for="c in coursesStore.courses" :key="c.id">
           <td>
-            <a href="#" @click.prevent="emit('open', c.id)">{{ c.title }}</a>
+            <a href="#" @click.prevent="openCourse(c.id)">{{ c.title }}</a>
             <span v-if="c.status === 'GENERATING'" class="status PROCESSING">создаётся…</span>
             <span v-else-if="c.status === 'FAILED'" class="status FAILED">ошибка</span>
           </td>
-          <td>{{ c.document_name }}</td>
+          <td class="fname">{{ c.document_names.join(', ') }}</td>
           <td>{{ c.sections_count }}</td>
           <td>{{ when(c.updated_at) }}</td>
           <td class="actions">
-            <button class="primary" @click="emit('open', c.id)">Открыть</button>
+            <button class="primary" @click="openCourse(c.id)">Открыть</button>
             <button :disabled="busy" @click="remove(c)">Удалить</button>
           </td>
         </tr>

@@ -33,6 +33,7 @@ _LIGATURES = {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl",
 
 def normalize_chars(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n")
+    text = re.sub("\u00ad(?=\n)", "\u2063", text)  # мягкий перенос в конце строки -> метка
     text = _INVISIBLE.sub("", text)
     text = _SPACES.sub(" ", text)
     text = _CONTROL.sub("", text)
@@ -161,7 +162,11 @@ _SINGLE_NUMBERED = re.compile(r"^\d{1,2}[.)]\s+([A-ZА-ЯЁ].{1,78})$")
 _TERMINAL = re.compile(r"[.,;:!?…]$")
 _SENTENCE_END = re.compile(r"[.!?…»\"”)\]]$")
 _LETTER = re.compile(r"[A-Za-zА-Яа-яЁё]")
-_KEEP_HYPHEN_AFTER = {"то", "либо", "нибудь", "таки", "кое", "же", "ка", "с"}  # кто-то, что-нибудь
+_SHY_BREAK = "\u2063"
+_L = "A-Za-zА-Яа-яЁё"
+_TAIL = re.compile(rf"((?:[{_L}]+-)*[{_L}]+)[-\u2010\u2011]$")
+_KEEP_AFTER = {"то", "либо", "нибудь", "таки", "же", "ка", "де"}  # кто-то, что-нибудь
+_IZ_ZA = {"за", "под", "подо"}  # из-за, из-под
 
 
 def looks_hard_wrapped(lines: list[str]) -> bool:
@@ -191,17 +196,35 @@ def _unescape(line: str) -> str:
     return line[1:] if line.startswith("\\#") else line
 
 
+def _glue(out: str, nxt: str) -> str:
+    """Склеить две соседние строки абзаца; решает, что делать с переносом через дефис."""
+    if out.endswith(_SHY_BREAK):  # мягкий перенос: склеиваем без дефиса
+        return out[:-1] + nxt
+    m = _TAIL.search(out)
+    if not m:
+        return out + " " + nxt
+    if nxt[0].isdigit():  # модуль-1
+        return out + nxt
+    first = re.match(rf"[{_L}]+", nxt)
+    if not first:
+        return out + " " + nxt
+    tail = first.group(0)
+    low, last = tail.lower(), m.group(1).lower().split("-")[-1]
+    if tail[0].isupper() or low in _KEEP_AFTER or last == "кое":
+        return out + nxt  # Санкт-Петербург, кто-то, кое-кто
+    if last == "из" and low in _IZ_ZA:
+        return out + nxt  # из-за
+    if last == "по" and re.search(r"(ски|ому|ему)$", low):
+        return out + nxt  # по-русски
+    return out[:-1] + nxt  # обычный перенос: убираем дефис
+
+
 def _join_lines(lines: list[str]) -> str:
     """Склеить строки абзаца."""
     out = lines[0]
     for nxt in lines[1:]:
-        hyphenated = re.search(r"[A-Za-zА-Яа-яЁё]-$", out) and not out.endswith(" -")
-        first_word = re.match(r"[a-zа-яё]+", nxt)
-        if hyphenated and first_word and first_word.group(0) not in _KEEP_HYPHEN_AFTER:
-            out = out[:-1] + nxt
-        else:
-            out = out + " " + nxt
-    return re.sub(r" {2,}", " ", out).strip()
+        out = _glue(out, nxt)
+    return re.sub(r" {2,}", " ", out.replace(_SHY_BREAK, "")).strip()
 
 
 def _plausible_heading(text: str) -> bool:

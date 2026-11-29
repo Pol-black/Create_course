@@ -97,6 +97,16 @@ section_version_chunk = Table(
 )
 
 
+# Связь «курс - документы»: курс может строиться из нескольких документов
+course_document = Table(
+    "course_document",
+    Base.metadata,
+    Column("course_id", BigInteger, ForeignKey("course.id", ondelete="CASCADE"), primary_key=True),
+    Column("document_id", BigInteger, ForeignKey("document.id", ondelete="CASCADE"), primary_key=True),
+    Column("position", Integer, nullable=False),
+)
+
+
 # Документ
 class Document(Base):
     __tablename__ = "document"
@@ -119,9 +129,10 @@ class Document(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    # Курс не удаляется вместе с документом
     courses: Mapped[list["Course"]] = relationship(
-        back_populates="document",
-        cascade="all, delete-orphan",
+        secondary=course_document,
+        back_populates="documents",
         passive_deletes=True,
     )
     logs: Mapped[list["ProcessingLog"]] = relationship(
@@ -154,9 +165,6 @@ class Course(Base):
     __tablename__ = "course"
 
     id: Mapped[int] = id_column()
-    document_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("document.id", ondelete="CASCADE"), nullable=False
-    )
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     goals: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)  
@@ -165,7 +173,12 @@ class Course(Base):
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
-    document: Mapped["Document"] = relationship(back_populates="courses")
+    documents: Mapped[list["Document"]] = relationship(
+        secondary=course_document,
+        back_populates="courses",
+        order_by=course_document.c.position,
+        passive_deletes=True,
+    )
     sections: Mapped[list["Section"]] = relationship(
         back_populates="course",
         order_by="Section.position",

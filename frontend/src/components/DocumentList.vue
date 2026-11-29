@@ -1,11 +1,14 @@
 <script setup>
-import { deleteDocument, generateCourse, processDocument } from '../api.js'
+import { computed } from 'vue'
+import { deleteDocument, generateCourseFrom, processDocument } from '../api.js'
+import { useDocumentsStore } from '../stores/documents.js'
+import { useCoursesStore } from '../stores/courses.js'
+import { useUiStore } from '../stores/ui.js'
+import { refreshAll } from '../stores/refreshAll.js'
 
-const props = defineProps({
-  documents: { type: Array, required: true },
-  courses: { type: Array, default: () => [] },
-})
-const emit = defineEmits(['show', 'changed', 'error', 'open-course'])
+const docs = useDocumentsStore()
+const coursesStore = useCoursesStore()
+const ui = useUiStore()
 
 const STATUS_LABELS = {
   UPLOADED: 'Загружен',
@@ -28,30 +31,66 @@ function processLabel(doc) {
   return 'Обработать'
 }
 
+function openCourse(id) {
+  location.hash = `#/courses/${id}`
+}
+
 async function run(action) {
   try {
     await action()
   } catch (e) {
-    emit('error', e.message)
+    ui.setLoadError(e.message)
   }
-  emit('changed')
+  await refreshAll()
 }
 
 function process(doc) {
   return run(() => processDocument(doc.id))
 }
 
-const courseOf = (doc) => props.courses.find((c) => c.document_id === doc.id)
+const pending = computed(() =>
+  docs.documents.filter((d) => d.status === 'UPLOADED' || d.status === 'FAILED'),
+)
 
-async function makeCourse(doc, create) {
-  const existing = courseOf(doc)
-  if (existing && !confirm('Для этого документа курс уже есть. Заменить его новым? Правки и версии прежнего курса будут удалены.')) return
+async function processAll() {
+  for (const doc of pending.value) {
+    try {
+      await processDocument(doc.id)
+    } catch (e) {
+      ui.setLoadError(`«${doc.file_name}»: ${e.message}`)
+    }
+  }
+  await refreshAll()
+}
+
+const MAX_DOCS = 10
+const ready = computed(() => docs.documents.filter((d) => d.status === 'PROCESSED' && d.chunks_count))
+const skipped = computed(() => docs.documents.filter((d) => !ready.value.includes(d)))
+const sameSet = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
+const existing = computed(() => {
+  const ids = ready.value.map((d) => d.id)
+  return coursesStore.courses.find((c) => sameSet(c.document_ids || [], ids))
+})
+const tooMany = computed(() => ready.value.length > MAX_DOCS)
+
+async function makeCourse() {
+  if (
+    existing.value &&
+    !confirm(
+      'Курс из этого набора документов уже есть. Заменить его новым? Правки и версии прежнего курса будут удалены.',
+    )
+  ) {
+    return
+  }
   try {
-    const course = await create(doc.id, Boolean(existing))
-    emit('changed')
-    emit('open-course', course.id)
+    const course = await generateCourseFrom(
+      ready.value.map((d) => d.id),
+      Boolean(existing.value),
+    )
+    await refreshAll()
+    openCourse(course.id)
   } catch (e) {
-    emit('error', e.message)
+    ui.setLoadError(e.message)
   }
 }
 
@@ -65,9 +104,30 @@ function remove(doc) {
   <div class="card">
     <h2>Загруженные документы</h2>
 
-    <p v-if="!props.documents.length" class="hint">Пока ничего не загружено.</p>
+    <p v-if="!docs.documents.length" class="hint">Пока ничего не загружено.</p>
 
-    <table v-else>
+    <template v-else>
+      <div v-if="ready.length" class="alert">
+        <strong>Один курс из всех обработанных документов: {{ ready.length }}.</strong>
+        Данные из разных файлов объединяются по темам, у каждого раздела указаны файлы-источники.
+        <div class="actions">
+          <button class="primary" :disabled="tooMany || existing?.status === 'GENERATING'" @click="makeCourse">
+            {{ existing ? 'Создать курс заново (LLM)' : 'Создать курс из всех документов (LLM)' }}
+          </button>
+          <button v-if="existing" @click="openCourse(existing.id)">Открыть курс</button>
+        </div>
+        <p v-if="tooMany" class="hint">В один курс можно взять не больше {{ MAX_DOCS }} документов: удалите лишние.</p>
+      </div>
+      <p v-if="skipped.length && ready.length" class="hint">
+        В курс не войдут необработанные документы или документы с ошибкой:
+        {{ skipped.map((d) => '«' + d.file_name + '»').join(', ') }}.
+      </p>
+      <p v-if="pending.length > 1">
+        <button class="primary" @click="processAll">Обработать все ({{ pending.length }})</button>
+      </p>
+    </template>
+
+    <table v-if="docs.documents.length">
       <thead>
         <tr>
           <th>Файл</th>
@@ -80,9 +140,8 @@ function remove(doc) {
         </tr>
       </thead>
       <tbody>
-        <!-- :key нужен Vue, чтобы не перерисовывать всю таблицу при изменении одной строки -->
-        <tr v-for="doc in props.documents" :key="doc.id">
-          <td>
+        <tr v-for="doc in docs.documents" :key="doc.id">
+          <td class="fname" :title="doc.file_name">
             {{ doc.file_name }}
             <div v-if="doc.error_message" class="hint">{{ doc.error_message }}</div>
           </td>
@@ -97,18 +156,9 @@ function remove(doc) {
               :disabled="doc.status === 'PROCESSING'"
               @click="process(doc)"
             >{{ doc.status === 'PROCESSING' ? 'Обработка…' : processLabel(doc) }}</button>
-            <button v-if="courseOf(doc)" @click="emit('open-course', courseOf(doc).id)">Открыть курс</button>
-            <template v-if="doc.status === 'PROCESSED' && doc.chunks_count">
-              <button
-                class="primary"
-                :disabled="courseOf(doc)?.status === 'GENERATING'"
-                title="План и разделы пишет языковая модель"
-                @click="makeCourse(doc, generateCourse)"
-              >{{ courseOf(doc) ? 'Создать курс заново (LLM)' : 'Создать курс (LLM)' }}</button>
-            </template>
-            <button @click="emit('show', doc, 'text')" v-if="doc.text_length">Текст</button>
-            <button @click="emit('show', doc, 'chunks')" v-if="doc.chunks_count">Фрагменты</button>
-            <button @click="emit('show', doc, 'log')">Журнал</button>
+            <button v-if="doc.text_length" @click="docs.select(doc, 'text')">Текст</button>
+            <button v-if="doc.chunks_count" @click="docs.select(doc, 'chunks')">Фрагменты</button>
+            <button @click="docs.select(doc, 'log')">Журнал</button>
             <button :disabled="doc.status === 'PROCESSING'" @click="remove(doc)">Удалить</button>
           </td>
         </tr>
