@@ -3,8 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   addSection, deleteSection, exportUrl, getCourse, getVersions, regenerateSection,
   reorderSections, restoreVersion, updateCourse, updateSection,
-} from '../api.js'
-import { renderMarkdown } from '../markdown.js'
+} from '../../shared/api.js'
+import { renderMarkdown } from '../../shared/markdown.js'
 import SectionEditor from './SectionEditor.vue'
 import VersionList from './VersionList.vue'
 

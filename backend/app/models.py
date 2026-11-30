@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import ENUM, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -151,11 +152,13 @@ class Chunk(Base):
     document_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("document.id", ondelete="CASCADE"), nullable=False
     )
-    position: Mapped[int] = mapped_column(Integer, nullable=False)  
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
     heading: Mapped[str | None] = mapped_column(Text)
     page_from: Mapped[int | None] = mapped_column(Integer)
     page_to: Mapped[int | None] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    # Заполняется при обработке / правке фрагмента (см. embeddings.py); NULL = ещё не посчитан
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
 
     document: Mapped["Document"] = relationship(back_populates="chunks")
 

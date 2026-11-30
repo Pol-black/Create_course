@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     chunk_max_words: int = 1000
     chunk_min_words: int = 120
 
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    embedding_dims: int = 384
+    chunk_similarity_threshold: float = 0.8
+
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""
     llm_model: str = "openai/gpt-oss-20b"

@@ -18,12 +18,14 @@ CONSOLE_LEVELS = {
 
 
 class Stage:
-    """Названия этапов для processing_log (чтобы не плодить опечатки)."""
+    """Названия этапов для processing_log"""
 
     UPLOAD = "upload"
     EXTRACT = "extract"
     CLEAN = "clean"
     CHUNK = "chunk"
+    CHUNK_EDIT = "chunk_edit"
+    EMBED = "embed"
     OUTLINE = "outline"
     SECTION = "section"
     CHECK = "check"

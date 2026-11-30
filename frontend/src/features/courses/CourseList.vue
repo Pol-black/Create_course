@@ -1,8 +1,8 @@
 <script setup>
 import { ref } from 'vue'
-import { deleteCourse } from '../api.js'
-import { useCoursesStore } from '../stores/courses.js'
-import { refreshAll } from '../stores/refreshAll.js'
+import { deleteCourse } from '../../shared/api.js'
+import { useCoursesStore } from '../../stores/courses.js'
+import { refreshAll } from '../../stores/refreshAll.js'
 
 const coursesStore = useCoursesStore()
 

@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { listDocuments } from '../api.js'
+import { listDocuments } from '../shared/api.js'
 
 export const useDocumentsStore = defineStore('documents', () => {
   const documents = ref([])

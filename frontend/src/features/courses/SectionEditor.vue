@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { renderMarkdown } from '../markdown.js'
+import { renderMarkdown } from '../../shared/markdown.js'
 
 const props = defineProps({
   content: { type: Object, required: true },

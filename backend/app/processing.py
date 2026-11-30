@@ -9,6 +9,7 @@ from sqlalchemy import delete, select
 
 from app.config import settings
 from app.db import SessionLocal
+from app.embeddings import embed_texts
 from app.errors import AppError
 from app.files.chunking import split_into_chunks
 from app.files.clean import prepare_document, render_text
@@ -66,22 +67,31 @@ def process_document(doc_id: int) -> None:
                 raise ExtractError("Не получилось выделить фрагменты текста", "no_chunks")
         write_log(doc_id, Stage.CHUNK, f"Фрагментов: {len(chunks)}, слов: {sum(c.words for c in chunks)}")
 
+        with log_stage(doc_id, Stage.EMBED, "Эмбеддинги фрагментов"):
+            vectors = embed_texts([c.text for c in chunks])
+
         with SessionLocal() as session:
             doc = session.get(Document, doc_id)
-            if doc is None:  
+            if doc is None:
                 return
             session.execute(delete(Chunk).where(Chunk.document_id == doc_id))
             session.add_all(
                 Chunk(
-                    document_id=doc_id, position=c.position, heading=c.heading,
-                    page_from=c.page_from, page_to=c.page_to, text=c.text,
+                    document_id=doc_id,
+                    position=c.position,
+                    heading=c.heading,
+                    page_from=c.page_from,
+                    page_to=c.page_to,
+                    text=c.text,
+                    embedding=vec,
                 )
-                for c in chunks
+                for c, vec in zip(chunks, vectors)
             )
             doc.extracted_text = text
             doc.status = DocumentStatus.PROCESSED
             doc.error_message = None
             session.commit()
+        write_log(doc_id, Stage.EMBED, f"Векторов: {len(vectors)}")
         write_log(doc_id, "done", "Документ обработан")
     except AppError as exc:
         mark_failed(doc_id, exc.message)

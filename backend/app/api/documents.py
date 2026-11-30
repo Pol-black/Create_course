@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,14 @@ from app.db import get_db
 from app.errors import AppError
 from app.files import save_upload
 from app.files.chunking import count_words
+from app.files.chunks_edit import (
+    KEEP_HEADING,
+    create_chunk,
+    delete_chunk,
+    merge_chunks,
+    split_chunk,
+    update_chunk,
+)
 from app.files.storage import delete_file
 from app.journal.processing_log import Stage, write_log
 from app.models import Chunk, Document, DocumentStatus, ProcessingLog
@@ -63,6 +71,30 @@ class ChunkOut(BaseModel):
     text: str
 
 
+class ChunkCreate(BaseModel):
+    text: str
+    heading: str | None = None
+    position: int | None = Field(None, ge=0)
+
+
+class ChunkUpdate(BaseModel):
+    text: str | None = None
+    heading: str | None = None
+
+
+class ChunkMergeIn(BaseModel):
+    chunk_ids: list[int] = Field(..., min_length=2)
+
+
+class ChunkSplitPart(BaseModel):
+    text: str
+    heading: str | None = None
+
+
+class ChunkSplitIn(BaseModel):
+    parts: list[ChunkSplitPart] = Field(..., min_length=2)
+
+
 class LogOut(BaseModel):
     id: int
     stage: str
@@ -81,6 +113,18 @@ def get_document_or_404(doc_id: int, session: Session) -> Document:
 
 def chunks_count_of(session: Session, doc_id: int) -> int:
     return session.scalar(select(func.count()).select_from(Chunk).where(Chunk.document_id == doc_id)) or 0
+
+
+def chunk_out(c: Chunk) -> ChunkOut:
+    return ChunkOut(
+        id=c.id,
+        position=c.position,
+        heading=c.heading,
+        page_from=c.page_from,
+        page_to=c.page_to,
+        words=count_words(c.text),
+        text=c.text,
+    )
 
 
 # Загрузка: только сохраняем файл. Текст извлекается по кнопке «Обработать».
@@ -179,13 +223,91 @@ def get_document_chunks(doc_id: int, session: Session = Depends(get_db)) -> list
     chunks = session.scalars(
         select(Chunk).where(Chunk.document_id == doc_id).order_by(Chunk.position)
     ).all()
-    return [
-        ChunkOut(
-            id=c.id, position=c.position, heading=c.heading, page_from=c.page_from,
-            page_to=c.page_to, words=count_words(c.text), text=c.text,
-        )
-        for c in chunks
-    ]
+    return [chunk_out(c) for c in chunks]
+
+
+@router.post("/{doc_id}/chunks", response_model=ChunkOut, status_code=201)
+def create_document_chunk(
+    doc_id: int,
+    body: ChunkCreate,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    doc = get_document_or_404(doc_id, session)
+    chunk = create_chunk(session, doc, body.text, heading=body.heading, position=body.position)
+    session.commit()
+    write_log(doc_id, Stage.CHUNK_EDIT, f"Создан фрагмент #{chunk.position + 1} (id={chunk.id})")
+    return chunk_out(chunk)
+
+
+@router.post("/{doc_id}/chunks/merge", response_model=ChunkOut)
+def merge_document_chunks(
+    doc_id: int,
+    body: ChunkMergeIn,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    doc = get_document_or_404(doc_id, session)
+    chunk = merge_chunks(session, doc, body.chunk_ids)
+    session.commit()
+    write_log(
+        doc_id,
+        Stage.CHUNK_EDIT,
+        f"Объединены фрагменты {body.chunk_ids} → id={chunk.id} (#{chunk.position + 1})",
+    )
+    return chunk_out(chunk)
+
+
+@router.post("/{doc_id}/chunks/{chunk_id}/split", response_model=list[ChunkOut])
+def split_document_chunk(
+    doc_id: int,
+    chunk_id: int,
+    body: ChunkSplitIn,
+    session: Session = Depends(get_db),
+) -> list[ChunkOut]:
+    doc = get_document_or_404(doc_id, session)
+    parts: list[tuple] = []
+    for part in body.parts:
+        heading = part.heading if "heading" in part.model_fields_set else KEEP_HEADING
+        parts.append((part.text, heading))
+    created = split_chunk(session, doc, chunk_id, parts)
+    session.commit()
+    write_log(
+        doc_id,
+        Stage.CHUNK_EDIT,
+        f"Фрагмент id={chunk_id} разделён на {len(created)} частей",
+    )
+    return [chunk_out(c) for c in created]
+
+
+@router.patch("/{doc_id}/chunks/{chunk_id}", response_model=ChunkOut)
+def update_document_chunk(
+    doc_id: int,
+    chunk_id: int,
+    body: ChunkUpdate,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    doc = get_document_or_404(doc_id, session)
+    fields = body.model_fields_set
+    kwargs: dict = {}
+    if "text" in fields:
+        kwargs["text"] = body.text
+    if "heading" in fields:
+        kwargs["heading"] = body.heading
+    chunk = update_chunk(session, doc, chunk_id, **kwargs)
+    session.commit()
+    write_log(doc_id, Stage.CHUNK_EDIT, f"Изменён фрагмент id={chunk.id} (#{chunk.position + 1})")
+    return chunk_out(chunk)
+
+
+@router.delete("/{doc_id}/chunks/{chunk_id}", status_code=204)
+def delete_document_chunk(
+    doc_id: int,
+    chunk_id: int,
+    session: Session = Depends(get_db),
+) -> None:
+    doc = get_document_or_404(doc_id, session)
+    delete_chunk(session, doc, chunk_id)
+    session.commit()
+    write_log(doc_id, Stage.CHUNK_EDIT, f"Удалён фрагмент id={chunk_id}")
 
 
 @router.get("/{doc_id}/log", response_model=list[LogOut])

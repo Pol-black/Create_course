@@ -18,6 +18,19 @@ async function handle(response) {
   }
   return body
 }
+/** Общий fetch к `/api` + разбор ошибок — для feature-модулей (например chunksApi). */
+export async function request(path, options) {
+  return handle(await fetch(`${BASE}${path}`, options))
+}
+
+export function jsonRequest(method, body) {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }
+}
+
 
 export async function uploadDocument(file, { checkEnabled = true } = {}) {
   const form = new FormData()
@@ -46,21 +59,13 @@ export async function processDocument(id) {
   return handle(await fetch(`${BASE}/documents/${id}/process`, { method: 'POST' }))
 }
 
-export async function getChunks(id) {
-  return handle(await fetch(`${BASE}/documents/${id}/chunks`))
-}
-
 export async function getLog(id) {
   return handle(await fetch(`${BASE}/documents/${id}/log`))
 }
 
 // курсы
 
-const json = (method, body) => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
+const json = jsonRequest
 
 export const listCourses = async () => handle(await fetch(`${BASE}/courses`))
 export const getCourse = async (id) => handle(await fetch(`${BASE}/courses/${id}`))

@@ -1,24 +1,33 @@
 <script setup>
-import { ref, watch } from 'vue'
-import { getChunks, getDocumentText, getLog } from '../api.js'
-import { useDocumentsStore } from '../stores/documents.js'
+import { computed, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { getDocumentText, getLog } from '../../shared/api.js'
+import { useChunksStore } from '../../stores/chunks.js'
+import { useDocumentsStore } from '../../stores/documents.js'
 
 const docs = useDocumentsStore()
+const chunksStore = useChunksStore()
+const { chunks } = storeToRefs(chunksStore)
 
 const current = ref(docs.selected.tab || 'text')
 const text = ref('')
-const chunks = ref([])
 const log = ref([])
 const error = ref('')
+
+const chunksError = computed(() => (current.value === 'chunks' ? chunksStore.error : ''))
 
 async function load() {
   const doc = docs.selectedDoc
   if (!doc) return
   error.value = ''
   try {
-    if (current.value === 'text') text.value = doc.text_length ? (await getDocumentText(doc.id)).text : ''
-    else if (current.value === 'chunks') chunks.value = await getChunks(doc.id)
-    else log.value = await getLog(doc.id)
+    if (current.value === 'text') {
+      text.value = doc.text_length ? (await getDocumentText(doc.id)).text : ''
+    } else if (current.value === 'chunks') {
+      await chunksStore.load(doc.id)
+    } else {
+      log.value = await getLog(doc.id)
+    }
   } catch (e) {
     error.value = e.message
   }
@@ -42,11 +51,17 @@ function pages(c) {
       <button :class="{ active: current === 'log' }" @click="current = 'log'">Журнал</button>
     </div>
 
-    <div v-if="error" class="alert error">{{ error }}</div>
+    <div v-if="error || chunksError" class="alert error">{{ error || chunksError }}</div>
 
     <pre v-else-if="current === 'text'" class="text-preview">{{ text || 'Текста нет.' }}</pre>
 
     <div v-else-if="current === 'chunks'">
+      <p class="row">
+        <a
+          class="button-link"
+          :href="`#/documents/${docs.selectedDoc.id}/chunks`"
+        >Открыть редактор фрагментов</a>
+      </p>
       <p v-if="!chunks.length" class="hint">Фрагментов нет.</p>
       <div v-for="c in chunks" :key="c.id" class="chunk">
         <div class="chunk-meta">

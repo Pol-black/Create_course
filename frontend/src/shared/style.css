@@ -100,7 +100,10 @@ td.actions button { margin: 0 4px 4px 0; white-space: nowrap; }
 .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
 .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chunk { margin-bottom: 14px; }
-.chunk-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.chunk-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; align-items: flex-start; }
+.chunk-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.chunk-editor-title { margin: 8px 0 0; }
+.chunk-add-form { margin-bottom: 16px; }
 
 .page.wide { max-width: 1180px; }
 .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }

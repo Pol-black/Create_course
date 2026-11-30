@@ -1,10 +1,11 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import UploadForm from './components/UploadForm.vue'
-import DocumentList from './components/DocumentList.vue'
-import DocumentDetails from './components/DocumentDetails.vue'
-import CourseList from './components/CourseList.vue'
-import CourseView from './components/CourseView.vue'
+import UploadForm from './features/documents/UploadForm.vue'
+import DocumentList from './features/documents/DocumentList.vue'
+import DocumentDetails from './features/documents/DocumentDetails.vue'
+import ChunkEditor from './features/documents/ChunkEditor.vue'
+import CourseList from './features/courses/CourseList.vue'
+import CourseView from './features/courses/CourseView.vue'
 import { useDocumentsStore } from './stores/documents.js'
 import { useUiStore } from './stores/ui.js'
 import { refreshAll } from './stores/refreshAll.js'
@@ -12,8 +13,9 @@ import { refreshAll } from './stores/refreshAll.js'
 const docs = useDocumentsStore()
 const ui = useUiStore()
 
-const view = ref('documents') // documents | courses | course
+const view = ref('documents') // documents | chunks | courses | course
 const courseId = ref(null)
+const chunkDocId = ref(null)
 
 onMounted(() => {
   readHash()
@@ -27,14 +29,19 @@ onBeforeUnmount(() => {
 })
 
 function readHash() {
-  const match = /^#\/courses\/(\d+)$/.exec(location.hash)
-  if (match) {
-    courseId.value = Number(match[1])
+  const courseMatch = /^#\/courses\/(\d+)$/.exec(location.hash)
+  const chunksMatch = /^#\/documents\/(\d+)\/chunks$/.exec(location.hash)
+  if (chunksMatch) {
+    chunkDocId.value = Number(chunksMatch[1])
+    view.value = 'chunks'
+  } else if (courseMatch) {
+    courseId.value = Number(courseMatch[1])
     view.value = 'course'
   } else if (location.hash === '#/courses') {
     view.value = 'courses'
   } else {
     view.value = 'documents'
+    chunkDocId.value = null
   }
 }
 
@@ -53,18 +60,28 @@ async function onUploaded(uploaded) {
 </script>
 
 <template>
-  <div class="page" :class="{ wide: view === 'course' }">
+  <div class="page" :class="{ wide: view === 'course' || view === 'chunks' }">
     <header class="top">
       <h1>Курс из документа</h1>
       <nav class="nav">
-        <a href="#/" :class="{ active: view === 'documents' }" @click.prevent="go('documents')">Документы</a>
-        <a href="#/courses" :class="{ active: view !== 'documents' }" @click.prevent="go('courses')">Курсы</a>
+        <a
+          href="#/"
+          :class="{ active: view === 'documents' || view === 'chunks' }"
+          @click.prevent="go('documents')"
+        >Документы</a>
+        <a href="#/courses" :class="{ active: view === 'courses' || view === 'course' }" @click.prevent="go('courses')">Курсы</a>
       </nav>
     </header>
 
     <div v-if="ui.loadError" class="alert error">{{ ui.loadError }}</div>
 
-    <template v-if="view === 'documents'">
+    <ChunkEditor
+      v-if="view === 'chunks'"
+      :doc-id="chunkDocId"
+      @back="go('documents')"
+    />
+
+    <template v-else-if="view === 'documents'">
       <p class="subtitle">
         Загрузите документ и нажмите «Обработать»: система извлечёт текст, очистит его и разобьёт на фрагменты.
       </p>

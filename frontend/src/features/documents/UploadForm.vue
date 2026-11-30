@@ -1,7 +1,7 @@
 <script setup>
 
 import { ref } from 'vue'
-import { uploadDocument } from '../api.js'
+import { uploadDocument } from '../../shared/api.js'
 
 
 const emit = defineEmits(['uploaded'])

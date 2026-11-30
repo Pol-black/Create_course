@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { renderMarkdown } from '../markdown.js'
+import { renderMarkdown } from '../../shared/markdown.js'
 
 defineProps({ versions: { type: Array, required: true }, busy: { type: Boolean, default: false } })
 const emit = defineEmits(['restore'])

@@ -1,10 +1,10 @@
 <script setup>
 import { computed } from 'vue'
-import { deleteDocument, generateCourseFrom, processDocument } from '../api.js'
-import { useDocumentsStore } from '../stores/documents.js'
-import { useCoursesStore } from '../stores/courses.js'
-import { useUiStore } from '../stores/ui.js'
-import { refreshAll } from '../stores/refreshAll.js'
+import { deleteDocument, generateCourseFrom, processDocument } from '../../shared/api.js'
+import { useDocumentsStore } from '../../stores/documents.js'
+import { useCoursesStore } from '../../stores/courses.js'
+import { useUiStore } from '../../stores/ui.js'
+import { refreshAll } from '../../stores/refreshAll.js'
 
 const docs = useDocumentsStore()
 const coursesStore = useCoursesStore()
@@ -33,6 +33,10 @@ function processLabel(doc) {
 
 function openCourse(id) {
   location.hash = `#/courses/${id}`
+}
+
+function openChunks(doc) {
+  location.hash = `#/documents/${doc.id}/chunks`
 }
 
 async function run(action) {
@@ -157,7 +161,7 @@ function remove(doc) {
               @click="process(doc)"
             >{{ doc.status === 'PROCESSING' ? 'Обработка…' : processLabel(doc) }}</button>
             <button v-if="doc.text_length" @click="docs.select(doc, 'text')">Текст</button>
-            <button v-if="doc.chunks_count" @click="docs.select(doc, 'chunks')">Фрагменты</button>
+            <button v-if="doc.chunks_count" @click="openChunks(doc)">Фрагменты</button>
             <button @click="docs.select(doc, 'log')">Журнал</button>
             <button :disabled="doc.status === 'PROCESSING'" @click="remove(doc)">Удалить</button>
           </td>

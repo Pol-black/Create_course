@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.courses import content as C
-from app.courses import planning, service, verify
+from app.courses import planning, service, similarity, verify
 from app.db import SessionLocal
 from app.errors import AppError
 from app.journal.processing_log import Stage, log_stage, write_log
@@ -188,13 +188,22 @@ def mark_course_failed(course_id: int, message: str) -> None:
             session.commit()
 
 
-def make_outline(llm: LLMService, chunks: list[planning.SourceChunk]) -> CourseOutline:
-    groups = planning.overview_groups(chunks, settings.llm_max_input_chars)
+def make_outline(
+    llm: LLMService,
+    chunks: list[planning.SourceChunk],
+    clusters: list[list[planning.SourceChunk]] | None = None,
+) -> CourseOutline:
+    """План курса. Если переданы clusters — в обзор идут представители кластеров,
+    после ответа LLM их id разворачиваются во все фрагменты кластера."""
+    reps = [g[0] for g in clusters] if clusters else chunks
+    groups = planning.overview_groups(reps, settings.llm_max_input_chars)
     outline = llm.generate(
         "course_outline", CourseOutline,
-        chunks=planning.outline_overview(chunks, settings.llm_max_input_chars),
+        chunks=planning.outline_overview(reps, settings.llm_max_input_chars),
     ).data
-    outline = planning.expand_groups(outline, groups)  
+    outline = planning.expand_groups(outline, groups)
+    if clusters:
+        outline = planning.expand_groups(outline, clusters)
     try:
         return planning.clean_outline(outline, {c.id for c in chunks})
     except ValueError as exc:
@@ -225,9 +234,17 @@ def _run(course_id: int, llm: LLMService) -> None:
         if not chunks:
             raise LLMError("У документов нет фрагментов: сначала нажмите «Обработать»", code="no_chunks", status_code=409)
 
+        clusters = similarity.cluster_sources(session, doc_ids, chunks)
+        merged = sum(1 for g in clusters if len(g) > 1)
+        if merged:
+            write_log(
+                doc_id, Stage.OUTLINE,
+                f"Схожих групп фрагментов: {merged} (порог {settings.chunk_similarity_threshold})",
+            )
+
         # 1. План курса
         with log_stage(doc_id, Stage.OUTLINE, "План курса"):
-            outline = make_outline(llm, chunks)
+            outline = make_outline(llm, chunks, clusters)
         course.title = outline.title.strip()
         course.description = outline.description.strip()
         course.goals = outline.goals
