@@ -16,6 +16,7 @@ from app.files.chunks_edit import (
     create_chunk,
     delete_chunk,
     merge_chunks,
+    refresh_chunk_embeddings,
     split_chunk,
     update_chunk,
 )
@@ -230,11 +231,13 @@ def get_document_chunks(doc_id: int, session: Session = Depends(get_db)) -> list
 def create_document_chunk(
     doc_id: int,
     body: ChunkCreate,
+    background: BackgroundTasks,
     session: Session = Depends(get_db),
 ) -> ChunkOut:
     doc = get_document_or_404(doc_id, session)
     chunk = create_chunk(session, doc, body.text, heading=body.heading, position=body.position)
     session.commit()
+    background.add_task(refresh_chunk_embeddings, [chunk.id])
     write_log(doc_id, Stage.CHUNK_EDIT, f"Создан фрагмент #{chunk.position + 1} (id={chunk.id})")
     return chunk_out(chunk)
 
@@ -243,11 +246,13 @@ def create_document_chunk(
 def merge_document_chunks(
     doc_id: int,
     body: ChunkMergeIn,
+    background: BackgroundTasks,
     session: Session = Depends(get_db),
 ) -> ChunkOut:
     doc = get_document_or_404(doc_id, session)
     chunk = merge_chunks(session, doc, body.chunk_ids)
     session.commit()
+    background.add_task(refresh_chunk_embeddings, [chunk.id])
     write_log(
         doc_id,
         Stage.CHUNK_EDIT,
@@ -261,6 +266,7 @@ def split_document_chunk(
     doc_id: int,
     chunk_id: int,
     body: ChunkSplitIn,
+    background: BackgroundTasks,
     session: Session = Depends(get_db),
 ) -> list[ChunkOut]:
     doc = get_document_or_404(doc_id, session)
@@ -270,6 +276,7 @@ def split_document_chunk(
         parts.append((part.text, heading))
     created = split_chunk(session, doc, chunk_id, parts)
     session.commit()
+    background.add_task(refresh_chunk_embeddings, [c.id for c in created])
     write_log(
         doc_id,
         Stage.CHUNK_EDIT,
@@ -283,6 +290,7 @@ def update_document_chunk(
     doc_id: int,
     chunk_id: int,
     body: ChunkUpdate,
+    background: BackgroundTasks,
     session: Session = Depends(get_db),
 ) -> ChunkOut:
     doc = get_document_or_404(doc_id, session)
@@ -294,9 +302,10 @@ def update_document_chunk(
         kwargs["heading"] = body.heading
     chunk = update_chunk(session, doc, chunk_id, **kwargs)
     session.commit()
+    if "text" in fields:
+        background.add_task(refresh_chunk_embeddings, [chunk.id])
     write_log(doc_id, Stage.CHUNK_EDIT, f"Изменён фрагмент id={chunk.id} (#{chunk.position + 1})")
     return chunk_out(chunk)
-
 
 @router.delete("/{doc_id}/chunks/{chunk_id}", status_code=204)
 def delete_document_chunk(

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.db import SessionLocal
 from app.embeddings import embed_texts
 from app.errors import AppError
 from app.models import Chunk, Document, DocumentStatus
@@ -69,6 +70,17 @@ def _set_embeddings(chunks: list[Chunk]) -> None:
         chunk.embedding = vec
 
 
+def refresh_chunk_embeddings(chunk_ids: list[int]) -> None:
+    """Фоновый досчёт эмбеддингов после ручной правки"""
+    ids = [int(x) for x in chunk_ids if x is not None]
+    if not ids:
+        return
+    with SessionLocal() as session:
+        chunks = list(session.scalars(select(Chunk).where(Chunk.id.in_(ids))))
+        _set_embeddings(chunks)
+        session.commit()
+
+
 def create_chunk(
     session: Session,
     doc: Document,
@@ -92,10 +104,10 @@ def create_chunk(
         page_from=None,
         page_to=None,
         text=text,
+        embedding=None,
     )
     session.add(chunk)
     session.flush()
-    _set_embeddings([chunk])
 
     ordered_ids = [c.id for c in chunks]
     ordered_ids.insert(insert_at, chunk.id)
@@ -115,19 +127,15 @@ def update_chunk(
     _require_processed(doc)
     chunk = _get_chunk(session, doc, chunk_id)
 
-    text_changed = False
     if text is not None:
         chunk.text = _normalize_text(text)
-        text_changed = True
+        chunk.embedding = None
     if heading is not _KEEP:
         if heading is None:
             chunk.heading = None
         else:
             value = str(heading).strip()
             chunk.heading = value or None
-
-    if text_changed:
-        _set_embeddings([chunk])
 
     session.flush()
     session.refresh(chunk)
@@ -167,7 +175,7 @@ def merge_chunks(session: Session, doc: Document, chunk_ids: list[int]) -> Chunk
     keeper.heading = ordered[0].heading
     keeper.page_from = min(starts) if starts else None
     keeper.page_to = max(ends) if ends else None
-    _set_embeddings([keeper])
+    keeper.embedding = None
 
     for c in ordered:
         if c.id != keeper.id:
@@ -205,6 +213,7 @@ def split_chunk(
     source = _get_chunk(session, doc, chunk_id)
     first_text, first_heading = normalized[0]
     source.text = first_text
+    source.embedding = None
     if first_heading is not _KEEP:
         source.heading = first_heading
 
@@ -221,6 +230,7 @@ def split_chunk(
             page_from=None,
             page_to=None,
             text=text,
+            embedding=None,
         )
         session.add(chunk)
         session.flush()
@@ -228,7 +238,6 @@ def split_chunk(
         insert_at += 1
         created.append(chunk)
 
-    _set_embeddings(created)
     _renumber(session, doc.id, ordered_ids)
     for chunk in created:
         session.refresh(chunk)

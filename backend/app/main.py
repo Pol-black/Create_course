@@ -1,4 +1,5 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -12,6 +13,17 @@ from app.journal.request_log import register_request_logging
 
 
 setup_logging(settings.log_level)
+logger = logging.getLogger("app")
+
+
+def _warmup_embeddings() -> None:
+    try:
+        from app.embeddings import warmup
+
+        warmup()
+        logger.info("Модель эмбеддингов готова")
+    except Exception:
+        logger.exception("Не удалось прогреть модель эмбеддингов")
 
 
 @asynccontextmanager
@@ -23,9 +35,11 @@ async def lifespan(_app: FastAPI):
 
         stuck = recover_interrupted() + recover_interrupted_courses()
         if stuck:
-            logging.getLogger("app").warning("Прерванных обработок: %d, помечены ошибкой", stuck)
+            logger.warning("Прерванных обработок: %d, помечены ошибкой", stuck)
     except Exception:
-        logging.getLogger("app").exception("Не удалось проверить прерванные обработки")
+        logger.exception("Не удалось проверить прерванные обработки")
+    # В фоне: иначе первый «Раздел по теме» / правка чанка ждёт загрузку MiniLM
+    threading.Thread(target=_warmup_embeddings, name="embed-warmup", daemon=True).start()
     yield
 
 

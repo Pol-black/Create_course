@@ -80,7 +80,7 @@ def export_markdown(course: dict[str, Any]) -> str:
         if c.get("content_md"):
             out += [c["content_md"].strip(), ""]
         if c.get("terms"):
-            out += ["### Термины", ""] + [f"- **{t['term']}** — {t['definition']}" for t in c["terms"]] + [""]
+            out += ["### Термины", ""] + [f"- **{t['term']}** – {t['definition']}" for t in c["terms"]] + [""]
         if c.get("summary"):
             out += ["### Выводы", ""] + [f"- {item}" for item in c["summary"]] + [""]
         if c.get("questions"):

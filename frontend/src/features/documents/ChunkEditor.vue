@@ -21,6 +21,7 @@ const selected = ref(new Set())
 const editingId = ref(null)
 const editHeading = ref('')
 const editText = ref('')
+const splitHeading = ref('')
 const editTextarea = ref(null)
 const showAdd = ref(false)
 const newHeading = ref('')
@@ -56,11 +57,13 @@ function startEdit(c) {
   editingId.value = c.id
   editHeading.value = c.heading || ''
   editText.value = c.text
+  splitHeading.value = ''
   showAdd.value = false
 }
 
 function cancelEdit() {
   editingId.value = null
+  splitHeading.value = ''
   editTextarea.value = null
 }
 
@@ -96,9 +99,13 @@ async function splitHere() {
     return
   }
   if (!confirm('Разделить фрагмент в позиции курсора на два?')) return
-  const ok = await store.split(id, [{ text: left }, { text: right }])
+  const ok = await store.split(id, [
+    { text: left, heading: editHeading.value.trim() || null },
+    { text: right, heading: splitHeading.value.trim() || null },
+  ])
   if (!ok) return
   editingId.value = null
+  splitHeading.value = ''
   selected.value = new Set()
 }
 
@@ -203,7 +210,10 @@ async function addChunk() {
             required
           />
         </label>
-        <p class="hint">Чтобы разделить: поставьте курсор в нужное место текста и нажмите «Разделить здесь».</p>
+        <label>Заголовок новой части (необязательно)
+          <input v-model="splitHeading" type="text" :disabled="busy" />
+        </label>
+        <p class="hint">Чтобы разделить: поставьте курсор в нужное место текста и нажмите «Разделить здесь». Поле выше — заголовок правой части.</p>
         <div class="row end">
           <button type="button" :disabled="busy" @click="cancelEdit">Отмена</button>
           <button type="button" :disabled="busy" @click="splitHere">Разделить здесь</button>

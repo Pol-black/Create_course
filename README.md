@@ -63,7 +63,7 @@ docker compose exec backend python -m tests.scripts.check_upload
 2. **Очистка.** Удаляются колонтитулы и номера страниц, оглавление, соединяются переносы слов и строки, нормализуются пробелы.
 3. **Заголовки.** По шрифту, стилям DOCX, `#` в TXT, нумерации, словам «Глава», ЗАГЛАВНЫМ.
 4. **Деление на фрагменты** по заголовкам (`CHUNK_TARGET_WORDS`, `CHUNK_MAX_WORDS`, `CHUNK_MIN_WORDS`). Результат хранится в таблице `chunks`.
-5. **Эмбеддинги.** Текст фрагментов переводится в векторы локальной моделью (`fastembed`) и сохраняется в `chunk.embedding` (pgvector). Нужны для объединения похожих фрагментов при плане курса.
+5. **Эмбеддинги.** Текст фрагментов переводится в векторы локальной моделью (`fastembed`) и сохраняется в `chunk.embedding` (pgvector). Нужны для объединения похожих фрагментов при плане курса и для поиска материала «раздела по теме».
 6. Каждый этап пишется в журнал (`GET /api/documents/{id}/log`).
 
 ## Курс: просмотр, редактирование, версии
@@ -80,6 +80,7 @@ docker compose exec backend python -m tests.scripts.check_upload
 * скачать весь курс одним файлом Markdown;
 * «Сгенерировать заново» один раздел через LLM (нужен `LLM_API_KEY`) по уже привязанным фрагментам раздела; остальной курс не меняется. Бэкенд при включённой проверке смотрит выдуманные числа/имена и ссылки на несуществующие `chunk_id`.
 * При создании курса похожие фрагменты (cosine ≥ `CHUNK_SIMILARITY_THRESHOLD`, в т.ч. между документами) попадают в один раздел плана.
+* «Раздел по теме»: в курсе задаёте тему → система показывает найденные фрагменты → создаётся новый раздел только по выбранным (без выдумок, если материала нет).
 
 | Метод | Адрес | Действие |
 | --- | --- | --- |
@@ -92,6 +93,8 @@ docker compose exec backend python -m tests.scripts.check_upload
 | GET | `/api/sections/{id}/versions` | история версий |
 | POST | `/api/sections/{id}/versions/{vid}/restore` | вернуть версию |
 | POST | `/api/sections/{id}/regenerate` | заново сгенерировать раздел (LLM) |
+| POST | `/api/courses/{id}/sections/search-by-topic` | найти фрагменты курса по теме (эмбеддинги) |
+| POST | `/api/courses/{id}/sections/generate-by-topic` | создать раздел по теме из выбранных chunk (фон) |
 
 ## Языковая модель и Эмбеддинги
 
@@ -104,6 +107,8 @@ docker compose exec backend python -m tests.scripts.check_upload
 | `EMBEDDING_MODEL` | модель fastembed (по умолчанию multilingual MiniLM) |
 | `EMBEDDING_DIMS` | размерность вектора (должна совпадать с миграцией V3, сейчас 384) |
 | `CHUNK_SIMILARITY_THRESHOLD` | порог cosine для объединения фрагментов в один раздел плана (0.8) |
+| `TOPIC_SEARCH_TOP_K` | сколько фрагментов предлагать в «разделе по теме» (8) |
+| `TOPIC_SEARCH_MIN_SCORE` | минимальная схожесть темы и фрагмента (0.35) |
 | `LLM_BASE_URL` | адрес API (для Groq: `https://api.groq.com/openai/v1`) |
 | `LLM_API_KEY` | ключ от провайдера LLM |
 | `LLM_MODEL` | имя модели (например: `openai/gpt-oss-20b`) |

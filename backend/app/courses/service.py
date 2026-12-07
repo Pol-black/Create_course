@@ -331,7 +331,8 @@ def reorder_sections(session: Session, course_id: int, section_ids: list[int]) -
 
 def add_section(session: Session, course_id: int, title: str) -> Section:
     get_course(session, course_id)
-    position = (session.scalar(select(func.max(Section.position)).where(Section.course_id == course_id)) or -1) + 1
+    max_pos = session.scalar(select(func.max(Section.position)).where(Section.course_id == course_id))
+    position = (max_pos if max_pos is not None else -1) + 1
     section = Section(course_id=course_id, position=position, title=title, status=SectionStatus.READY)
     session.add(section)
     session.flush()

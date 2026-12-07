@@ -175,7 +175,7 @@ def looks_hard_wrapped(lines: list[str]) -> bool:
     if len(lengths) < 6:
         return False
     p90 = lengths[int(0.9 * (len(lengths) - 1))]
-    if p90 < 45 or p90 > 130:  # очень длинные строки — это абзацы, а не перенос по ширине
+    if p90 < 45 or p90 > 130:  # очень длинные строки – это абзацы, а не перенос по ширине
         return False
     near_width = sum(1 for n in lengths if n >= 0.8 * p90)
     return near_width / len(lengths) >= 0.5

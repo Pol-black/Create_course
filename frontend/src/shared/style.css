@@ -172,6 +172,28 @@ dd { margin: 0 0 4px 16px; }
 .version-body { margin-top: 10px; max-height: 360px; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
 .regen textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; margin: 4px 0 12px; display: block; }
 
+.topic-overlay {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 48px 16px; z-index: 40; overflow: auto;
+}
+.topic-dialog { width: min(720px, 100%); max-height: calc(100vh - 96px); overflow: auto; }
+.topic-dialog label { display: block; margin: 10px 0; }
+.topic-dialog input[type=text] {
+  width: 100%; padding: 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; margin-top: 4px;
+}
+.topic-docs { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+.topic-docs legend { padding: 0 4px; }
+.topic-doc-list { display: grid; gap: 6px; margin-top: 8px; }
+.topic-hits { display: grid; gap: 10px; margin: 12px 0; }
+.topic-hit {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+.topic-hit-body { display: grid; gap: 4px; min-width: 0; }
+.topic-hit-meta { font-size: 13px; }
+.topic-hit-excerpt { color: var(--muted, #64748b); font-size: 13px; line-height: 1.4; }
+
 .mark { font-size: 12px; margin-right: 4px; }
 .mark.GENERATING { color: var(--accent); }
 .mark.FAILED { color: var(--err); }

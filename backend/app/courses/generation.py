@@ -64,19 +64,23 @@ def is_placeholder(version: SectionVersion | None) -> bool:
     return version is not None and version.prompt_name == PLACEHOLDER
 
 
+TOPIC_PROMPT = "section_by_topic"
+
+
 def store_generated(
     session: Session, section: Section, data: dict[str, Any], result: GenerationResult,
-    check: dict[str, Any], hint: str = "",
+    check: dict[str, Any], hint: str = "", prompt_name: str | None = None,
 ) -> None:
     """Записать сгенерированный раздел. Первая генерация заполняет пустую версию из плана,
     повторная добавляет новую версию (прежние остаются в истории)."""
+    name = prompt_name or result.prompt_name
     current = session.get(SectionVersion, section.current_version_id) if section.current_version_id else None
     if is_placeholder(current):
         content = C.SectionContentIn.model_validate(data).model_dump()
         current.content = content
         current.author = Author.AI
         current.model = result.model
-        current.prompt_name = result.prompt_name
+        current.prompt_name = name
         current.user_hint = hint or None
         current.check_result = check
         session.execute(delete(section_version_chunk).where(section_version_chunk.c.section_version_id == current.id))
@@ -90,20 +94,23 @@ def store_generated(
     else:
         service.add_version(
             session, section, data, Author.AI, model=result.model,
-            prompt_name=result.prompt_name, user_hint=hint or None, check_result=check,
+            prompt_name=name, user_hint=hint or None, check_result=check,
         )
     section.status = SectionStatus.READY if check.get("ok", True) else SectionStatus.HAS_ISSUES
 
 
 def write_section(
     session: Session, section: Section, course: Course, document_ids: list[int],
-    chunks: list[planning.SourceChunk], llm: LLMService, hint: str = "",
+    chunks: list[planning.SourceChunk], llm: LLMService, hint: str = "", topic: str = "",
 ) -> GenerationResult:
     """Один раздел: текст источников -> модель -> проверка -> запись. Общая часть для создания и повтора."""
+    hint = (hint or "").strip()
+    topic = (topic or "").strip()
     text, used = planning.format_chunks(chunks, settings.llm_max_input_chars)
     result = llm.generate(
         "section", SectionContent,
-        course_title=course.title, section_title=section.title, user_hint=hint, chunks=text,
+        course_title=course.title, section_title=section.title,
+        user_hint=hint, topic=topic, chunks=text,
     )
     data = result.data.model_dump()  # type: ignore[union-attr]
     # Источники: только те фрагменты, которые мы реально передали модели
@@ -118,7 +125,12 @@ def write_section(
         check["ok"] = not check["unsupported"] and not check["unknown_chunk_ids"] and not check.get("unknown_files")
     else:
         check = {"ok": True, "skipped": True}
-    store_generated(session, section, data, result, check, hint)
+    # Тема сохраняется в user_hint, чтобы «Сгенерировать заново» её подставило снова
+    stored_hint = topic or hint
+    store_generated(
+        session, section, data, result, check, stored_hint,
+        prompt_name=TOPIC_PROMPT if topic else None,
+    )
     return result
 
 
@@ -193,7 +205,7 @@ def make_outline(
     chunks: list[planning.SourceChunk],
     clusters: list[list[planning.SourceChunk]] | None = None,
 ) -> CourseOutline:
-    """План курса. Если переданы clusters — в обзор идут представители кластеров,
+    """План курса. Если переданы clusters – в обзор идут представители кластеров,
     после ответа LLM их id разворачиваются во все фрагменты кластера."""
     reps = [g[0] for g in clusters] if clusters else chunks
     groups = planning.overview_groups(reps, settings.llm_max_input_chars)
@@ -339,7 +351,11 @@ def regenerate_section(session: Session, section_id: int, hint: str = "", llm: L
     chunks = source_chunks(session, section)
     if not chunks:
         raise AppError("У документов нет фрагментов: сначала нажмите «Обработать»", 409, "no_chunks")
-    write_section(session, section, course, doc_ids, chunks, llm, hint.strip())
+    current = session.get(SectionVersion, section.current_version_id) if section.current_version_id else None
+    topic = ""
+    if current and current.prompt_name == TOPIC_PROMPT and current.user_hint:
+        topic = current.user_hint
+    write_section(session, section, course, doc_ids, chunks, llm, hint.strip(), topic=topic)
     if course.status == CourseStatus.FAILED and section.status != SectionStatus.FAILED:
         course.status = CourseStatus.READY  # курс снова пригоден: хотя бы раздел получился
         course.error_message = None

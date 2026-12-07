@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.courses import content as C
-from app.courses import generation, service
+from app.courses import generation, service, topic_section
 from app.db import get_db
 
 router = APIRouter(tags=["courses"])
@@ -35,6 +35,23 @@ class GenerateIn(BaseModel):
 
 class RegenerateIn(BaseModel):
     hint: str = Field(default="", max_length=2000)
+
+
+class TopicSearchIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=500)
+    document_ids: list[int] | None = Field(
+        default=None,
+        description="Подмножество документов курса; не указаны — все документы курса",
+    )
+
+
+class TopicGenerateIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=500)
+    chunk_ids: list[int] = Field(min_length=1)
+    after_section_id: int | None = Field(
+        default=None,
+        description="Вставить после этого раздела; не указан — в конец курса",
+    )
 
 
 # курсы
@@ -71,6 +88,42 @@ def reorder(course_id: int, body: OrderIn, session: Session = Depends(get_db)) -
 def add_section(course_id: int, body: NewSection, session: Session = Depends(get_db)) -> dict:
     service.add_section(session, course_id, body.title.strip())
     return service.course_view(session, service.get_course(session, course_id))
+
+
+@router.post("/courses/{course_id}/sections/search-by-topic")
+def search_sections_by_topic(
+    course_id: int, body: TopicSearchIn, session: Session = Depends(get_db),
+) -> dict:
+    """Найти фрагменты документов курса по теме"""
+    hits = topic_section.search_chunks_by_topic(
+        session, course_id, body.topic, body.document_ids,
+    )
+    session.commit()  
+    return {"topic": body.topic.strip(), "hits": hits}
+
+
+@router.post("/courses/{course_id}/sections/generate-by-topic", status_code=202)
+def generate_section_by_topic(
+    course_id: int,
+    body: TopicGenerateIn,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> dict:
+    """Создать раздел по теме из выбранных фрагментов"""
+    section = topic_section.start_topic_section(
+        session,
+        course_id,
+        body.topic,
+        body.chunk_ids,
+        body.after_section_id,
+    )
+    background.add_task(
+        topic_section.run_topic_section_generation,
+        section.id,
+        list(dict.fromkeys(body.chunk_ids)),
+        body.topic.strip(),
+    )
+    return _section(session, section.id)
 
 
 @router.get("/courses/{course_id}/export.md")

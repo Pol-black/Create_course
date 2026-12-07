@@ -21,6 +21,18 @@ def _db_ready() -> bool:
 pytestmark = pytest.mark.skipif(not _db_ready(), reason="нет доступной базы данных с миграциями")
 
 
+@pytest.fixture(autouse=True)
+def _fast_embeddings(monkeypatch):
+    """Не тянуть fastembed в API-тестах правок фрагментов."""
+    dims = 384
+
+    def fake(texts):
+        return [[0.1] * dims for _ in texts]
+
+    monkeypatch.setattr("app.files.chunks_edit.embed_texts", fake)
+    monkeypatch.setattr("app.embeddings.embed_texts", fake)
+
+
 def _make_doc(session, *, status=DocumentStatus.PROCESSED, name="chunks.txt") -> Document:
     doc = Document(
         file_name=name,
@@ -205,15 +217,21 @@ def test_split_chunk(client, processed_doc):
     a, b, c = processed_doc["chunk_ids"]
     response = client.post(
         f"/api/documents/{doc_id}/chunks/{a}/split",
-        json={"parts": [{"text": "часть один"}, {"text": "часть два"}]},
+        json={
+            "parts": [
+                {"text": "часть один", "heading": "Левая"},
+                {"text": "часть два", "heading": "Правая"},
+            ]
+        },
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body) == 2
     assert body[0]["id"] == a
     assert body[0]["text"] == "часть один"
-    assert body[0]["heading"] == "Заголовок A"
+    assert body[0]["heading"] == "Левая"
     assert body[1]["text"] == "часть два"
+    assert body[1]["heading"] == "Правая"
     assert body[0]["position"] == 0
     assert body[1]["position"] == 1
 

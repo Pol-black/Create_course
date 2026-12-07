@@ -8,9 +8,33 @@ from __future__ import annotations
 import threading
 
 from app.config import settings
+from app.errors import AppError
 
 _lock = threading.RLock()
 _cached_model = None
+_ready = False
+_load_error: str | None = None
+
+
+def is_ready() -> bool:
+    return _ready
+
+
+def require_ready() -> None:
+    """Для интерактивного поиска: не ждать минуты под lock, а сразу понятный ответ."""
+    if _ready:
+        return
+    if _load_error:
+        raise AppError(
+            "Не удалось загрузить модель поиска. Перезапустите backend и повторите.",
+            503,
+            "embeddings_failed",
+        )
+    raise AppError(
+        "Модель поиска ещё загружается. Подождите около минуты и нажмите «Найти материал» снова.",
+        503,
+        "embeddings_loading",
+    )
 
 
 def _model():
@@ -21,7 +45,12 @@ def _model():
         if _cached_model is None:
             from fastembed import TextEmbedding
 
-            _cached_model = TextEmbedding(model_name=settings.embedding_model)
+            kwargs: dict = {"model_name": settings.embedding_model}
+            cache = settings.embedding_cache_dir
+            if cache:
+                cache.mkdir(parents=True, exist_ok=True)
+                kwargs["cache_dir"] = str(cache)
+            _cached_model = TextEmbedding(**kwargs)
         return _cached_model
 
 
@@ -37,7 +66,6 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
 
     if non_empty_idx:
         batch = [cleaned[i] for i in non_empty_idx]
- 
         with _lock:
             vectors = list(_model().embed(batch))
         for i, vec in zip(non_empty_idx, vectors):
@@ -55,6 +83,18 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
 
 def embed_text(text: str) -> list[float]:
     return embed_texts([text])[0]
+
+
+def warmup() -> None:
+    """Загрузить модель заранее, чтобы первый поиск/правка не ждал минуты."""
+    global _ready, _load_error
+    try:
+        embed_texts(["warmup"])
+        _ready = True
+        _load_error = None
+    except Exception as exc:
+        _load_error = str(exc)
+        raise
 
 
 def cosine(a: list[float], b: list[float]) -> float:

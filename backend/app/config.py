@@ -30,7 +30,11 @@ class Settings(BaseSettings):
 
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dims: int = 384
+    embedding_cache_dir: Path = Path("/data/fastembed")
     chunk_similarity_threshold: float = 0.8
+    # Поиск фрагментов для «раздела по теме» (cosine к embedding темы)
+    topic_search_top_k: int = 8
+    topic_search_min_score: float = 0.35
 
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""

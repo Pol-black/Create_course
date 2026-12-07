@@ -6,6 +6,7 @@ import {
 } from '../../shared/api.js'
 import { renderMarkdown } from '../../shared/markdown.js'
 import SectionEditor from './SectionEditor.vue'
+import TopicSectionDialog from './TopicSectionDialog.vue'
 import VersionList from './VersionList.vue'
 
 const props = defineProps({ courseId: { type: Number, required: true } })
@@ -21,9 +22,13 @@ const notice = ref('')
 const revealed = ref({})
 const metaEdit = ref(null)
 const hint = ref('')
+const topicOpen = ref(false)
 
 const section = computed(() => course.value?.sections.find((s) => s.id === selectedId.value) || null)
 const html = computed(() => renderMarkdown(section.value?.content.content_md))
+const sectionGenerating = computed(
+  () => course.value?.sections.some((s) => s.status === 'GENERATING') ?? false,
+)
 
 async function call(action, { keep = false } = {}) {
   busy.value = true
@@ -64,13 +69,20 @@ async function poll() {
 onMounted(() => {
   load()
   timer = setInterval(() => {
-    if (course.value?.status === 'GENERATING' && !busy.value) poll()
+    if ((course.value?.status === 'GENERATING' || sectionGenerating.value) && !busy.value) poll()
   }, 3000)
 })
 onBeforeUnmount(() => clearInterval(timer))
 
 const generating = computed(() => course.value?.status === 'GENERATING')
 const doneCount = computed(() => course.value?.sections.filter((s) => s.status !== 'GENERATING').length ?? 0)
+
+async function onTopicCreated(sectionResult) {
+  topicOpen.value = false
+  await load(sectionResult?.id)
+  notice.value = 'Раздел по теме создаётся; текст появится здесь автоматически'
+  emit('changed')
+}
 watch(() => props.courseId, () => load(null))
 watch(selectedId, () => {
   mode.value = 'read'
@@ -239,8 +251,19 @@ const letter = (i) => String.fromCharCode(1040 + i) // А, Б, В…
             </span>
           </li>
         </ol>
-        <button :disabled="busy" @click="addNew">Добавить раздел</button>
+        <button :disabled="busy || generating" @click="addNew">Добавить раздел</button>
+        <button :disabled="busy || generating" @click="topicOpen = true">Раздел по теме</button>
       </nav>
+
+      <TopicSectionDialog
+        v-if="topicOpen"
+        :course-id="course.id"
+        :documents="course.documents || []"
+        :sections="course.sections"
+        :selected-section-id="selectedId"
+        @close="topicOpen = false"
+        @created="onTopicCreated"
+      />
 
       <main v-if="section" class="card section-main">
         <div class="row">

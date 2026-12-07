@@ -123,7 +123,7 @@ def test_generate_section():
     llm, _ = service([json.dumps(SECTION)])
     result = llm.generate(
         "section", SectionContent,
-        course_title="К", section_title="С", user_hint="", chunks="[1] текст",
+        course_title="К", section_title="С", user_hint="", topic="", chunks="[1] текст",
     )
     assert result.data.source_chunk_ids == [1]
 

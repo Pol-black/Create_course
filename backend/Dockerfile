@@ -18,7 +18,7 @@ COPY tests ./tests
 COPY pytest.ini ./
 
 RUN useradd --create-home appuser \
-    && mkdir -p /data/uploads \
+    && mkdir -p /data/uploads /data/fastembed \
     && chown -R appuser /data
 USER appuser
 

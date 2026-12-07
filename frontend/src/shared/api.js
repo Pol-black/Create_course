@@ -85,6 +85,19 @@ export const restoreVersion = async (sectionId, versionId) =>
 export const regenerateSection = async (id, hint) =>
   handle(await fetch(`${BASE}/sections/${id}/regenerate`, json('POST', { hint })))
 
+export const searchSectionsByTopic = async (courseId, topic, documentIds = null) =>
+  handle(await fetch(`${BASE}/courses/${courseId}/sections/search-by-topic`, json('POST', {
+    topic,
+    document_ids: documentIds,
+  })))
+
+export const generateSectionByTopic = async (courseId, { topic, chunkIds, afterSectionId = null }) =>
+  handle(await fetch(`${BASE}/courses/${courseId}/sections/generate-by-topic`, json('POST', {
+    topic,
+    chunk_ids: chunkIds,
+    after_section_id: afterSectionId,
+  })))
+
 export const generateCourse = async (documentId, replace = false) =>
   handle(await fetch(`${BASE}/documents/${documentId}/course/generate?replace=${replace}`, { method: 'POST' }))
 // Один курс из нескольких документов
