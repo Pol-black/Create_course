@@ -5,6 +5,7 @@ import DocumentList from './features/documents/DocumentList.vue'
 import DocumentDetails from './features/documents/DocumentDetails.vue'
 import ChunkEditor from './features/documents/ChunkEditor.vue'
 import CourseList from './features/courses/CourseList.vue'
+import CreateCourseForm from './features/courses/CreateCourseForm.vue'
 import CourseView from './features/courses/CourseView.vue'
 import { useDocumentsStore } from './stores/documents.js'
 import { useUiStore } from './stores/ui.js'
@@ -13,7 +14,7 @@ import { refreshAll } from './stores/refreshAll.js'
 const docs = useDocumentsStore()
 const ui = useUiStore()
 
-const view = ref('documents') // documents | chunks | courses | course
+const view = ref('documents') // documents | chunks | courses | createCourse | course
 const courseId = ref(null)
 const chunkDocId = ref(null)
 
@@ -34,6 +35,9 @@ function readHash() {
   if (chunksMatch) {
     chunkDocId.value = Number(chunksMatch[1])
     view.value = 'chunks'
+  } else if (location.hash === '#/courses/new') {
+    courseId.value = null
+    view.value = 'createCourse'
   } else if (courseMatch) {
     courseId.value = Number(courseMatch[1])
     view.value = 'course'
@@ -62,14 +66,18 @@ async function onUploaded(uploaded) {
 <template>
   <div class="page" :class="{ wide: view === 'course' || view === 'chunks' }">
     <header class="top">
-      <h1>Курс из документа</h1>
+      <h1>Прототип курса</h1>
       <nav class="nav">
         <a
           href="#/"
           :class="{ active: view === 'documents' || view === 'chunks' }"
           @click.prevent="go('documents')"
         >Документы</a>
-        <a href="#/courses" :class="{ active: view === 'courses' || view === 'course' }" @click.prevent="go('courses')">Курсы</a>
+        <a
+          href="#/courses"
+          :class="{ active: view === 'courses' || view === 'course' || view === 'createCourse' }"
+          @click.prevent="go('courses')"
+        >Курсы</a>
       </nav>
     </header>
 
@@ -84,12 +92,15 @@ async function onUploaded(uploaded) {
     <template v-else-if="view === 'documents'">
       <p class="subtitle">
         Загрузите документ и нажмите «Обработать»: система извлечёт текст, очистит его и разобьёт на фрагменты.
+        Курс создаётся на странице «Курсы».
       </p>
       <UploadForm @uploaded="onUploaded" />
       <div v-if="docs.notice" class="alert ok">{{ docs.notice }}</div>
       <DocumentList />
       <DocumentDetails />
     </template>
+
+    <CreateCourseForm v-else-if="view === 'createCourse'" />
 
     <CourseList v-else-if="view === 'courses'" />
 

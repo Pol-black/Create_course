@@ -22,7 +22,7 @@ from app.files.chunks_edit import (
 )
 from app.files.storage import delete_file
 from app.journal.processing_log import Stage, write_log
-from app.models import Chunk, Document, DocumentStatus, ProcessingLog
+from app.models import Chunk, Document, DocumentStatus, ProcessingLog, course_document
 from app.processing import process_document
 
 logger = logging.getLogger("app.documents")
@@ -39,10 +39,16 @@ class DocumentOut(BaseModel):
     error_message: str | None
     text_length: int
     chunks_count: int
+    courses_count: int = 0
     created_at: str
 
     @classmethod
-    def of(cls, doc: Document, chunks_count: int = 0) -> "DocumentOut":
+    def of(
+        cls,
+        doc: Document,
+        chunks_count: int = 0,
+        courses_count: int = 0,
+    ) -> "DocumentOut":
         return cls(
             id=doc.id,
             file_name=doc.file_name,
@@ -52,6 +58,7 @@ class DocumentOut(BaseModel):
             error_message=doc.error_message,
             text_length=len(doc.extracted_text or ""),
             chunks_count=chunks_count,
+            courses_count=courses_count,
             created_at=doc.created_at.isoformat(),
         )
 
@@ -114,6 +121,14 @@ def get_document_or_404(doc_id: int, session: Session) -> Document:
 
 def chunks_count_of(session: Session, doc_id: int) -> int:
     return session.scalar(select(func.count()).select_from(Chunk).where(Chunk.document_id == doc_id)) or 0
+
+
+def courses_count_of(session: Session, doc_id: int) -> int:
+    return session.scalar(
+        select(func.count())
+        .select_from(course_document)
+        .where(course_document.c.document_id == doc_id)
+    ) or 0
 
 
 def chunk_out(c: Chunk) -> ChunkOut:
@@ -182,31 +197,53 @@ def start_processing(
     session.commit()
     write_log(doc_id, Stage.UPLOAD, "Обработка запущена пользователем")
     background.add_task(process_document, doc_id)
-    return DocumentOut.of(doc, chunks_count_of(session, doc_id))
+    return DocumentOut.of(
+        doc,
+        chunks_count_of(session, doc_id),
+        courses_count_of(session, doc_id),
+    )
 
 
 # Чтение
 
 @router.get("", response_model=list[DocumentOut])
 def list_documents(
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(200, ge=1, le=200),
     session: Session = Depends(get_db),
 ) -> list[DocumentOut]:
     docs = session.scalars(select(Document).order_by(Document.id.desc()).limit(limit)).all()
-    counts = dict(
-        session.execute(
-            select(Chunk.document_id, func.count())
-            .where(Chunk.document_id.in_([d.id for d in docs]))
-            .group_by(Chunk.document_id)
-        ).all()
-    ) if docs else {}
-    return [DocumentOut.of(doc, counts.get(doc.id, 0)) for doc in docs]
+    doc_ids = [d.id for d in docs]
+    chunk_counts: dict[int, int] = {}
+    course_counts: dict[int, int] = {}
+    if doc_ids:
+        chunk_counts = dict(
+            session.execute(
+                select(Chunk.document_id, func.count())
+                .where(Chunk.document_id.in_(doc_ids))
+                .group_by(Chunk.document_id)
+            ).all()
+        )
+        course_counts = dict(
+            session.execute(
+                select(course_document.c.document_id, func.count())
+                .where(course_document.c.document_id.in_(doc_ids))
+                .group_by(course_document.c.document_id)
+            ).all()
+        )
+    return [
+        DocumentOut.of(doc, chunk_counts.get(doc.id, 0), course_counts.get(doc.id, 0))
+        for doc in docs
+    ]
 
 
 @router.get("/{doc_id}", response_model=DocumentOut)
 def get_document(doc_id: int, session: Session = Depends(get_db)) -> DocumentOut:
     doc = get_document_or_404(doc_id, session)
-    return DocumentOut.of(doc, chunks_count_of(session, doc_id))
+    return DocumentOut.of(
+        doc,
+        chunks_count_of(session, doc_id),
+        courses_count_of(session, doc_id),
+    )
 
 
 @router.get("/{doc_id}/text", response_model=DocumentTextOut)

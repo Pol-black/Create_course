@@ -13,6 +13,10 @@ function openCourse(id) {
   location.hash = `#/courses/${id}`
 }
 
+function openCreate() {
+  location.hash = '#/courses/new'
+}
+
 async function run(action) {
   busy.value = true
   error.value = ''
@@ -38,10 +42,10 @@ const when = (iso) => new Date(iso).toLocaleString('ru-RU')
   <div class="card">
     <div class="row">
       <h2>Курсы</h2>
+      <button class="primary" type="button" @click="openCreate">Создать курс</button>
     </div>
     <p class="hint">
-      Пример — готовый курс по документу MPI.pdf: на нём можно проверить просмотр, редактирование, порядок разделов и версии.
-      Курс по своему документу создаётся кнопкой «Создать курс» на вкладке «Документы».
+      Выберите документы на форме «Создать курс». Один и тот же набор файлов может дать несколько курсов.
     </p>
 
     <div v-if="error" class="alert error">{{ error }}</div>

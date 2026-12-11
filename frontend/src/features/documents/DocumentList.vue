@@ -1,13 +1,11 @@
 <script setup>
 import { computed } from 'vue'
-import { deleteDocument, generateCourseFrom, processDocument } from '../../shared/api.js'
+import { deleteDocument, processDocument } from '../../shared/api.js'
 import { useDocumentsStore } from '../../stores/documents.js'
-import { useCoursesStore } from '../../stores/courses.js'
 import { useUiStore } from '../../stores/ui.js'
 import { refreshAll } from '../../stores/refreshAll.js'
 
 const docs = useDocumentsStore()
-const coursesStore = useCoursesStore()
 const ui = useUiStore()
 
 const STATUS_LABELS = {
@@ -31,12 +29,12 @@ function processLabel(doc) {
   return 'Обработать'
 }
 
-function openCourse(id) {
-  location.hash = `#/courses/${id}`
-}
-
 function openChunks(doc) {
   location.hash = `#/documents/${doc.id}/chunks`
+}
+
+function goCourses() {
+  location.hash = '#/courses'
 }
 
 async function run(action) {
@@ -67,39 +65,15 @@ async function processAll() {
   await refreshAll()
 }
 
-const MAX_DOCS = 10
-const ready = computed(() => docs.documents.filter((d) => d.status === 'PROCESSED' && d.chunks_count))
-const skipped = computed(() => docs.documents.filter((d) => !ready.value.includes(d)))
-const sameSet = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
-const existing = computed(() => {
-  const ids = ready.value.map((d) => d.id)
-  return coursesStore.courses.find((c) => sameSet(c.document_ids || [], ids))
-})
-const tooMany = computed(() => ready.value.length > MAX_DOCS)
-
-async function makeCourse() {
-  if (
-    existing.value &&
-    !confirm(
-      'Курс из этого набора документов уже есть. Заменить его новым? Правки и версии прежнего курса будут удалены.',
-    )
-  ) {
-    return
-  }
-  try {
-    const course = await generateCourseFrom(
-      ready.value.map((d) => d.id),
-      Boolean(existing.value),
-    )
-    await refreshAll()
-    openCourse(course.id)
-  } catch (e) {
-    ui.setLoadError(e.message)
-  }
-}
-
 function remove(doc) {
-  if (!confirm(`Удалить «${doc.file_name}»?`)) return
+  const n = Number(doc.courses_count) || 0
+  let msg = `Удалить «${doc.file_name}»?`
+  if (n === 1) {
+    msg += '\n\nДокумент используется в 1 курсе: связь уйдёт; если это был последний файл курса, курс тоже удалится.'
+  } else if (n > 1) {
+    msg += `\n\nДокумент используется в ${n} курсах: связи уйдут; курс удалится только если этот файл был в нём последним.`
+  }
+  if (!confirm(msg)) return
   return run(() => deleteDocument(doc.id))
 }
 </script>
@@ -108,28 +82,17 @@ function remove(doc) {
   <div class="card">
     <h2>Загруженные документы</h2>
 
+    <p class="hint">
+      Курсы создаются на странице
+      <a href="#/courses" @click.prevent="goCourses">Курсы</a>
+      (кнопка «Создать курс»).
+    </p>
+
     <p v-if="!docs.documents.length" class="hint">Пока ничего не загружено.</p>
 
-    <template v-else>
-      <div v-if="ready.length" class="alert">
-        <strong>Один курс из всех обработанных документов: {{ ready.length }}.</strong>
-        Данные из разных файлов объединяются по темам, у каждого раздела указаны файлы-источники.
-        <div class="actions">
-          <button class="primary" :disabled="tooMany || existing?.status === 'GENERATING'" @click="makeCourse">
-            {{ existing ? 'Создать курс заново (LLM)' : 'Создать курс из всех документов (LLM)' }}
-          </button>
-          <button v-if="existing" @click="openCourse(existing.id)">Открыть курс</button>
-        </div>
-        <p v-if="tooMany" class="hint">В один курс можно взять не больше {{ MAX_DOCS }} документов: удалите лишние.</p>
-      </div>
-      <p v-if="skipped.length && ready.length" class="hint">
-        В курс не войдут необработанные документы или документы с ошибкой:
-        {{ skipped.map((d) => '«' + d.file_name + '»').join(', ') }}.
-      </p>
-      <p v-if="pending.length > 1">
-        <button class="primary" @click="processAll">Обработать все ({{ pending.length }})</button>
-      </p>
-    </template>
+    <p v-else-if="pending.length > 1">
+      <button class="primary" @click="processAll">Обработать все ({{ pending.length }})</button>
+    </p>
 
     <table v-if="docs.documents.length">
       <thead>
@@ -139,6 +102,7 @@ function remove(doc) {
           <th>Статус</th>
           <th>Символов</th>
           <th>Фрагментов</th>
+          <th>Курсы</th>
           <th>Когда</th>
           <th></th>
         </tr>
@@ -153,6 +117,14 @@ function remove(doc) {
           <td><span class="status" :class="doc.status">{{ STATUS_LABELS[doc.status] }}</span></td>
           <td>{{ doc.text_length || '—' }}</td>
           <td>{{ doc.chunks_count || '—' }}</td>
+          <td>
+            <a
+              v-if="doc.courses_count"
+              href="#/courses"
+              @click.prevent="goCourses"
+            >{{ doc.courses_count }}</a>
+            <template v-else>0</template>
+          </td>
           <td>{{ when(doc.created_at) }}</td>
           <td class="actions">
             <button

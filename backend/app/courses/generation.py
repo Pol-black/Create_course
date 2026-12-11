@@ -137,11 +137,22 @@ def write_section(
 # создание курса
 
 def start_course_generation(
-    session: Session, document_ids: list[int] | None = None, replace: bool = False,
+    session: Session,
+    document_ids: list[int] | None = None,
+    replace: bool = False,
+    allow_duplicate: bool = False,
 ) -> Course:
     """Проверить условия и создать пустой курс из одного или нескольких документов со статусом GENERATING.
     Саму генерацию запускает API в фоне. Если документы не названы, берутся все обработанные.
-    «Тот же курс» - курс из ровно такого же набора документов."""
+    «Тот же курс» — курс из ровно такого же набора документов.
+    replace — удалить прежние курсы набора и создать новый;
+    allow_duplicate — создать ещё один курс с тем же набором, не удаляя старые."""
+    if replace and allow_duplicate:
+        raise AppError(
+            "Укажите либо replace, либо allow_duplicate, не оба сразу",
+            422,
+            "conflicting_flags",
+        )
     if document_ids is None:
         document_ids = list(session.scalars(
             select(Document.id).where(Document.status == DocumentStatus.PROCESSED).order_by(Document.id)
@@ -170,13 +181,15 @@ def start_course_generation(
             code="llm_no_api_key", status_code=503,
         )
     existing = service.courses_with_documents(session, ids)
-    if any(c.status == CourseStatus.GENERATING for c in existing):
+    # replace может снять и «застрявший» GENERATING; иначе блок до удаления
+    if any(c.status == CourseStatus.GENERATING for c in existing) and not replace:
         raise AppError("Такой курс уже создаётся", 409, "already_generating")
-    if existing and not replace:
+    if existing and not replace and not allow_duplicate:
         raise AppError("Курс из этого набора документов уже создан", 409, "course_exists")
-    for course in existing:
-        session.delete(course)
-    session.flush()
+    if existing and replace:
+        for course in existing:
+            session.delete(course)
+        session.flush()
     title = documents[ids[0]].file_name if len(ids) == 1 else f"Курс из документов: {len(ids)}"
     course = Course(title=title, description="", goals=[], status=CourseStatus.GENERATING)
     session.add(course)

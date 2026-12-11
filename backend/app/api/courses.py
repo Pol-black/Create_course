@@ -31,6 +31,7 @@ class GenerateIn(BaseModel):
         description="Документы курса. Не указаны - берутся все обработанные документы",
     )
     replace: bool = False
+    allow_duplicate: bool = False
 
 
 class RegenerateIn(BaseModel):
@@ -143,9 +144,14 @@ def export_course(course_id: int, session: Session = Depends(get_db)) -> Respons
 def generate_course_from_documents(
     body: GenerateIn, background: BackgroundTasks, session: Session = Depends(get_db),
 ) -> dict:
-    """Создать ОДИН курс из всех обработанных документов (или из указанных) через LLM: общий план и
-    разделы. Работает в фоне, прогресс виден в статусах курса и разделов."""
-    course = generation.start_course_generation(session, body.document_ids, body.replace)
+    """Создать курс из указанных (или всех обработанных) документов через LLM.
+    Работает в фоне. При совпадении набора: replace — заменить, allow_duplicate — ещё один курс."""
+    course = generation.start_course_generation(
+        session,
+        body.document_ids,
+        replace=body.replace,
+        allow_duplicate=body.allow_duplicate,
+    )
     background.add_task(generation.run_course_generation, course.id)
     return service.course_view(session, course)
 
@@ -154,11 +160,17 @@ def generate_course_from_documents(
 def generate_course(
     document_id: int,
     background: BackgroundTasks,
-    replace: bool = Query(False, description="Заменить уже созданный курс"),
+    replace: bool = Query(False, description="Заменить уже созданный курс с этим набором"),
+    allow_duplicate: bool = Query(False, description="Создать ещё один курс с тем же набором"),
     session: Session = Depends(get_db),
 ) -> dict:
     """Курс из одного документа (то же, что POST /courses/generate с одним документом)."""
-    course = generation.start_course_generation(session, [document_id], replace)
+    course = generation.start_course_generation(
+        session,
+        [document_id],
+        replace=replace,
+        allow_duplicate=allow_duplicate,
+    )
     background.add_task(generation.run_course_generation, course.id)
     return service.course_view(session, course)
 

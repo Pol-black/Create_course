@@ -98,13 +98,30 @@ export const generateSectionByTopic = async (courseId, { topic, chunkIds, afterS
     after_section_id: afterSectionId,
   })))
 
-export const generateCourse = async (documentId, replace = false) =>
-  handle(await fetch(`${BASE}/documents/${documentId}/course/generate?replace=${replace}`, { method: 'POST' }))
-// Один курс из нескольких документов
-export const generateCourseFrom = async (documentIds, replace = false) =>
-  handle(await fetch(`${BASE}/courses/generate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ document_ids: documentIds, replace }),
-  }))
+export const generateCourse = async (documentId, { replace = false, allowDuplicate = false } = {}) => {
+  const q = new URLSearchParams({
+    replace: String(Boolean(replace)),
+    allow_duplicate: String(Boolean(allowDuplicate)),
+  })
+  return handle(
+    await fetch(`${BASE}/documents/${documentId}/course/generate?${q}`, { method: 'POST' }),
+  )
+}
+
+/** Курс из выбранных документов. options: { replace?, allowDuplicate? } */
+export const generateCourseFrom = async (documentIds, options = {}) => {
+  const replace = typeof options === 'boolean' ? options : Boolean(options.replace)
+  const allowDuplicate = typeof options === 'boolean' ? false : Boolean(options.allowDuplicate)
+  return handle(
+    await fetch(`${BASE}/courses/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        document_ids: documentIds,
+        replace,
+        allow_duplicate: allowDuplicate,
+      }),
+    }),
+  )
+}
 export const getLlmModels = async () => handle(await fetch(`${BASE}/llm/models`))
