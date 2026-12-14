@@ -143,7 +143,7 @@ def chunk_out(c: Chunk) -> ChunkOut:
     )
 
 
-# Загрузка: только сохраняем файл. Текст извлекается по кнопке «Обработать».
+# Загрузка: сохраняем файл. Текст извлекается по кнопке «Обработать».
 
 @router.post("", response_model=DocumentOut, status_code=201)
 def upload_document(

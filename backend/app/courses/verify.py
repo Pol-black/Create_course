@@ -26,7 +26,7 @@ def _raw_texts(content: dict[str, Any]) -> list[str]:
 
 
 def _texts(content: dict[str, Any]) -> list[str]:
-    """Тексты раздела без ссылок «(источник: файл)»: имена файлов не проверяются как сведения из документа."""
+    """Тексты раздела без ссылок «(источник: файл)»."""
     return [CITED_SOURCE.sub("", p) for p in _raw_texts(content)]
 
 
@@ -58,8 +58,7 @@ def find_unsupported(content: dict[str, Any], source_text: str) -> list[str]:
 
 
 def find_unknown_files(content: dict[str, Any], known_files: list[str]) -> list[str]:
-    """Ссылки вида «(источник: имя файла)» в тексте, где такого файла среди документов курса нет:
-    модель могла выдумать или исказить имя."""
+    """Ссылки вида «(источник: имя файла)» в тексте, где такого файла среди документов курса нет"""
     known = [n.lower() for n in known_files]
     bad: list[str] = []
     for text in _raw_texts(content):
@@ -72,8 +71,7 @@ def find_unknown_files(content: dict[str, Any], known_files: list[str]) -> list[
 def check_section(
     content: dict[str, Any], source_text: str, allowed_chunk_ids: set[int], known_files: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Результат проверки раздела: записывается в section_version.check_result.
-    known_files - имена файлов курса (если документов несколько): по ним проверяются ссылки на источники."""
+    """Результат проверки раздела: записывается в section_version.check_result."""
     unknown = [c for c in content.get("source_chunk_ids", []) if c not in allowed_chunk_ids]
     unsupported = find_unsupported(content, source_text)
     result = {"ok": not unknown and not unsupported, "unknown_chunk_ids": unknown, "unsupported": unsupported}

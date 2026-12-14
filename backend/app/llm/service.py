@@ -209,7 +209,7 @@ class LLMService:
         return choice.message.content or ""
 
     def _throttle(self) -> None:
-        """Выдержать паузу между запросами (бесплатные тарифы ограничивают запросы в минуту)."""
+        """Выдержать паузу между запросами."""
         global _last_call
         if self.min_interval_s <= 0:
             return

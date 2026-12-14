@@ -20,7 +20,7 @@ class SourceChunk:
 
 
 def pages_text(ranges: list[tuple[int | None, int | None]]) -> str:
-    """Страницы из диапазонов фрагментов одной строкой: «стр. 3-5, 8»."""
+    """Страницы из диапазонов фрагментов одной строкой."""
     pages = sorted({p for a, b in ranges if a for p in range(a, (b or a) + 1)})
     if not pages:
         return ""
@@ -45,8 +45,7 @@ def pages_label(c: SourceChunk) -> str:
 
 
 def format_chunks(chunks: list[SourceChunk], max_chars: int) -> tuple[str, list[int]]:
-    """Текст фрагментов для промпта раздела, не длиннее max_chars.
-    Возвращает (текст, номера фрагментов, которые в него вошли)."""
+    """Текст фрагментов для промпта раздела. Возвращает текст и номера фрагментов, которые в него вошли."""
     parts: list[str] = []
     used: list[int] = []
     left = max_chars
@@ -76,10 +75,7 @@ def _head(c: SourceChunk) -> str:
 
 
 def overview_groups(chunks: list[SourceChunk], max_chars: int) -> list[list[SourceChunk]]:
-    """Как показать документы модели при составлении плана.
-    Пока обзор помещается в max_chars, каждый фрагмент идёт отдельной записью. Если документов много
-    и обзор не помещается, соседние фрагменты одного документа объединяются: сначала с одинаковым
-    заголовком, затем попарно, пока обзор не поместится. В обзор от группы идёт номер первого фрагмента."""
+    """Как показать документы модели при составлении плана."""
     groups = [[c] for c in chunks]
 
     def needed() -> int:
@@ -147,8 +143,7 @@ def expand_groups(outline: CourseOutline, groups: list[list[SourceChunk]]) -> Co
 
 
 def clean_outline(outline: CourseOutline, valid_ids: set[int]) -> CourseOutline:
-    """Оставить в плане только существующие фрагменты и убрать разделы без источников.
-    Модель может выдумать номер фрагмента: такие ссылки отбрасываются."""
+    """Оставить в плане только существующие фрагменты и убрать разделы без источников."""
     sections = []
     for s in outline.sections:
         ids = [i for i in dict.fromkeys(s.chunk_ids) if i in valid_ids]

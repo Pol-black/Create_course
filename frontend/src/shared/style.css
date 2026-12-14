@@ -113,6 +113,23 @@ a { color: var(--accent); }
 
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .row.end { justify-content: flex-end; }
+
+.doc-search {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+.doc-search:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
 .button-link { padding: 8px 16px; border: 1px solid var(--line); border-radius: 6px; background: #fff; text-decoration: none; color: var(--text); }
 button.danger { color: var(--err); }
 .alert.warn { background: #fff8e6; color: #7a5200; border: 1px solid #f0d58c; }

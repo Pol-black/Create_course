@@ -1,6 +1,5 @@
 """
-Эмбеддинги текста через fastembed.
-Векторы хранятся в chunk.embedding (pgvector).
+Эмбеддинги текста через fastembed. Векторы хранятся в chunk.embedding (pgvector).
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ def is_ready() -> bool:
 
 
 def require_ready() -> None:
-    """Для интерактивного поиска: не ждать минуты под lock, а сразу понятный ответ."""
+    """Для интерактивного поиска."""
     if _ready:
         return
     if _load_error:
@@ -38,8 +37,7 @@ def require_ready() -> None:
 
 
 def _model():
-    """Один экземпляр модели на процесс. Lock нужен: при параллельной обработке
-    нескольких документов fastembed/tqdm иначе падают на гонке при скачивании."""
+    """Один экземпляр модели на процесс."""
     global _cached_model
     with _lock:
         if _cached_model is None:
@@ -86,7 +84,7 @@ def embed_text(text: str) -> list[float]:
 
 
 def warmup() -> None:
-    """Загрузить модель заранее, чтобы первый поиск/правка не ждал минуты."""
+    """Загрузка модели заранее."""
     global _ready, _load_error
     try:
         embed_texts(["warmup"])

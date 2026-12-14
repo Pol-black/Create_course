@@ -44,7 +44,6 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 
 
 def _standard_phrase(status_code: int) -> str | None:
-    """Стандартный английский текст кода ('Not Found') или None для нестандартного кода."""
     try:
         return HTTPStatus(status_code).phrase
     except ValueError:

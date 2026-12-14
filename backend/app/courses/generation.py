@@ -43,8 +43,7 @@ def source_of(chunk: Chunk, document_name: str | None = None) -> planning.Source
 
 
 def load_sources(session: Session, document_ids: list[int]) -> list[planning.SourceChunk]:
-    """Фрагменты всех документов курса: сначала первого документа, потом второго и т. д. Если документов
-    несколько, у каждого фрагмента есть имя файла (оно попадёт в запрос к модели)."""
+    """Фрагменты всех документов курса."""
     multi = len(document_ids) > 1
     names = dict(session.execute(select(Document.id, Document.file_name).where(Document.id.in_(document_ids))).all())
     result: list[planning.SourceChunk] = []
@@ -71,8 +70,7 @@ def store_generated(
     session: Session, section: Section, data: dict[str, Any], result: GenerationResult,
     check: dict[str, Any], hint: str = "", prompt_name: str | None = None,
 ) -> None:
-    """Записать сгенерированный раздел. Первая генерация заполняет пустую версию из плана,
-    повторная добавляет новую версию (прежние остаются в истории)."""
+    """Записать сгенерированный раздел."""
     name = prompt_name or result.prompt_name
     current = session.get(SectionVersion, section.current_version_id) if section.current_version_id else None
     if is_placeholder(current):
@@ -103,7 +101,7 @@ def write_section(
     session: Session, section: Section, course: Course, document_ids: list[int],
     chunks: list[planning.SourceChunk], llm: LLMService, hint: str = "", topic: str = "",
 ) -> GenerationResult:
-    """Один раздел: текст источников -> модель -> проверка -> запись. Общая часть для создания и повтора."""
+    """Один раздел: текст источников -> модель -> проверка -> запись."""
     hint = (hint or "").strip()
     topic = (topic or "").strip()
     text, used = planning.format_chunks(chunks, settings.llm_max_input_chars)
@@ -112,8 +110,8 @@ def write_section(
         course_title=course.title, section_title=section.title,
         user_hint=hint, topic=topic, chunks=text,
     )
-    data = result.data.model_dump()  # type: ignore[union-attr]
-    # Источники: только те фрагменты, которые мы реально передали модели
+    data = result.data.model_dump()  
+
     data["source_chunk_ids"] = [i for i in dict.fromkeys(data["source_chunk_ids"]) if i in used] or used
     if check_enabled_for(session, document_ids):
         by_id = {c.id: c.text for c in chunks}
@@ -121,7 +119,7 @@ def write_section(
         if len(document_ids) > 1:
             known_files = list(session.scalars(select(Document.file_name).where(Document.id.in_(document_ids))))
         check = verify.check_section(data, "\n".join(by_id[i] for i in used), set(used), known_files)
-        check["unknown_chunk_ids"] = [i for i in result.data.source_chunk_ids if i not in used]  # type: ignore[union-attr]
+        check["unknown_chunk_ids"] = [i for i in result.data.source_chunk_ids if i not in used]  
         check["ok"] = not check["unsupported"] and not check["unknown_chunk_ids"] and not check.get("unknown_files")
     else:
         check = {"ok": True, "skipped": True}
@@ -142,11 +140,7 @@ def start_course_generation(
     replace: bool = False,
     allow_duplicate: bool = False,
 ) -> Course:
-    """Проверить условия и создать пустой курс из одного или нескольких документов со статусом GENERATING.
-    Саму генерацию запускает API в фоне. Если документы не названы, берутся все обработанные.
-    «Тот же курс» — курс из ровно такого же набора документов.
-    replace — удалить прежние курсы набора и создать новый;
-    allow_duplicate — создать ещё один курс с тем же набором, не удаляя старые."""
+    """Проверить условия и создать пустой курс из одного или нескольких документов."""
     if replace and allow_duplicate:
         raise AppError(
             "Укажите либо replace, либо allow_duplicate, не оба сразу",
@@ -218,8 +212,7 @@ def make_outline(
     chunks: list[planning.SourceChunk],
     clusters: list[list[planning.SourceChunk]] | None = None,
 ) -> CourseOutline:
-    """План курса. Если переданы clusters – в обзор идут представители кластеров,
-    после ответа LLM их id разворачиваются во все фрагменты кластера."""
+    """Составление плана курса."""
     reps = [g[0] for g in clusters] if clusters else chunks
     groups = planning.overview_groups(reps, settings.llm_max_input_chars)
     outline = llm.generate(
@@ -237,7 +230,7 @@ def make_outline(
 
 
 def run_course_generation(course_id: int, llm: LLMService | None = None) -> None:
-    """Фоновая задача: план курса -> разделы по одному. Ход работы виден в БД (статусы) и в журнале."""
+    """Фоновая задача: план курса -> разделы по одному. Ход работы в БД и в журнале."""
     try:
         _run(course_id, llm or get_llm_service())
     except LLMError as exc:
@@ -254,7 +247,7 @@ def _run(course_id: int, llm: LLMService) -> None:
         doc_ids = service.course_document_ids(session, course_id)
         if not doc_ids:
             raise LLMError("У курса нет документов: создайте курс заново", code="no_documents", status_code=409)
-        doc_id = doc_ids[0]  # журнал ведётся по первому документу курса
+        doc_id = doc_ids[0]  
         chunks = load_sources(session, doc_ids)
         if not chunks:
             raise LLMError("У документов нет фрагментов: сначала нажмите «Обработать»", code="no_chunks", status_code=409)

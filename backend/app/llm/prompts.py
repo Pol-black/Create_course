@@ -1,7 +1,5 @@
 """
 Тексты промптов лежат в backend/prompts/<имя>.system.txt и <имя>.user.txt.
-Переменные подставляются через string.Template: $text, $chunks и т. д.
-Не через {text}: в промптах есть примеры JSON с фигурными скобками.
 """
 
 from pathlib import Path

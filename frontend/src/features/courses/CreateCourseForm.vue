@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { generateCourseFrom } from '../../shared/api.js'
 import { MAX_DOCUMENTS_PER_COURSE } from '../../shared/constants.js'
+import { filterByFileName } from '../../shared/filterDocs.js'
 import { useDocumentsStore } from '../../stores/documents.js'
 import { refreshAll } from '../../stores/refreshAll.js'
 
@@ -10,6 +11,7 @@ const docsStore = useDocumentsStore()
 const { documents } = storeToRefs(docsStore)
 
 const selected = ref(new Set())
+const searchQuery = ref('')
 const busy = ref(false)
 const error = ref('')
 const conflictOpen = ref(false)
@@ -28,6 +30,8 @@ const sortedDocs = computed(() =>
 const processedDocs = computed(() =>
   sortedDocs.value.filter((d) => d.status === 'PROCESSED' && d.chunks_count),
 )
+
+const filteredDocs = computed(() => filterByFileName(sortedDocs.value, searchQuery.value))
 
 const selectedIds = computed(() =>
   sortedDocs.value.filter((d) => selected.value.has(d.id)).map((d) => d.id),
@@ -158,6 +162,14 @@ onMounted(async () => {
     </template>
 
     <template v-else>
+      <input
+        v-model="searchQuery"
+        class="doc-search"
+        type="search"
+        placeholder="Поиск по названию…"
+        aria-label="Поиск документов по названию"
+      />
+
       <div class="row" style="margin-bottom: 0.75rem; gap: 0.5rem; flex-wrap: wrap">
         <button type="button" :disabled="busy" @click="selectAllProcessed">Выбрать все обработанные</button>
         <button type="button" :disabled="busy || !selectedCount" @click="clearSelection">Снять выбор</button>
@@ -168,7 +180,9 @@ onMounted(async () => {
       </div>
       <p v-if="tooMany" class="hint">Снимите лишние: в курс нельзя взять больше {{ MAX_DOCUMENTS_PER_COURSE }} файлов.</p>
 
-      <table>
+      <p v-if="searchQuery.trim() && !filteredDocs.length" class="hint">Ничего не найдено.</p>
+
+      <table v-else>
         <thead>
           <tr>
             <th></th>
@@ -183,7 +197,7 @@ onMounted(async () => {
         </thead>
         <tbody>
           <tr
-            v-for="doc in sortedDocs"
+            v-for="doc in filteredDocs"
             :key="doc.id"
             :class="{ muted: !isSelectable(doc) }"
           >

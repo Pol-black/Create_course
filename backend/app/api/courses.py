@@ -144,8 +144,7 @@ def export_course(course_id: int, session: Session = Depends(get_db)) -> Respons
 def generate_course_from_documents(
     body: GenerateIn, background: BackgroundTasks, session: Session = Depends(get_db),
 ) -> dict:
-    """Создать курс из указанных (или всех обработанных) документов через LLM.
-    Работает в фоне. При совпадении набора: replace — заменить, allow_duplicate — ещё один курс."""
+    """Создать курс из указанных документов."""
     course = generation.start_course_generation(
         session,
         body.document_ids,

@@ -128,8 +128,8 @@ def courses_with_documents(session: Session, document_ids: list[int]) -> list[Co
 
 
 def delete_courses_only_of(session: Session, document_id: int) -> int:
-    """Удалить курсы, у которых этот документ единственный (при удалении документа). Курсы из нескольких
-    документов остаются: из них уходит только этот документ."""
+    """Удалить курсы, у которых этот документ единственный (при удалении документа). 
+       Курсы из нескольких документов остаются."""
     single = select(course_document.c.course_id).group_by(course_document.c.course_id).having(func.count() == 1)
     mine = select(course_document.c.course_id).where(
         course_document.c.document_id == document_id, course_document.c.course_id.in_(single)
