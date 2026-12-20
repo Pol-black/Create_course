@@ -5,6 +5,8 @@ import DocumentList from './features/documents/DocumentList.vue'
 import DocumentDetails from './features/documents/DocumentDetails.vue'
 import ChunkEditor from './features/documents/ChunkEditor.vue'
 import CourseList from './features/courses/CourseList.vue'
+import MethodStep from './features/courses/MethodStep.vue'
+import CreateChunksStep from './features/courses/CreateChunksStep.vue'
 import CourseView from './features/courses/CourseView.vue'
 import { MAX_DOCUMENTS_PER_COURSE } from './shared/constants.js'
 import { useDocumentsStore } from './stores/documents.js'
@@ -14,8 +16,9 @@ import { refreshAll } from './stores/refreshAll.js'
 const docs = useDocumentsStore()
 const ui = useUiStore()
 
-const view = ref('documents') // documents | chunks | courses | course
+const view = ref('documents') // documents | chunks | courses | course | createMethod | createChunks
 const createMode = ref(false)
+const currentHash = ref(location.hash)
 const courseId = ref(null)
 const chunkDocId = ref(null)
 
@@ -31,9 +34,20 @@ onBeforeUnmount(() => {
 })
 
 function readHash() {
+  currentHash.value = location.hash
   const courseMatch = /^#\/courses\/(\d+)$/.exec(location.hash)
   const chunksMatch = /^#\/documents\/(\d+)\/chunks$/.exec(location.hash)
-  if (chunksMatch) {
+  if (location.hash.startsWith('#/create/method')) {
+    view.value = 'createMethod'
+    createMode.value = false
+    courseId.value = null
+    chunkDocId.value = null
+  } else if (location.hash.startsWith('#/create/chunks/')) {
+    view.value = 'createChunks'
+    createMode.value = false
+    courseId.value = null
+    chunkDocId.value = null
+  } else if (chunksMatch) {
     chunkDocId.value = Number(chunksMatch[1])
     view.value = 'chunks'
     createMode.value = false
@@ -74,13 +88,13 @@ async function onUploaded(uploaded) {
 </script>
 
 <template>
-  <div class="page" :class="{ wide: view === 'course' || view === 'chunks' }">
+  <div class="page" :class="{ wide: view === 'course' || view === 'chunks' || view === 'createChunks' }">
     <header class="top">
       <h1>Прототип курса</h1>
       <nav class="nav">
         <a
           href="#/"
-          :class="{ active: view === 'documents' || view === 'chunks' }"
+          :class="{ active: view === 'documents' || view === 'chunks' || view === 'createMethod' || view === 'createChunks' }"
           @click.prevent="go('documents')"
         >Документы</a>
         <a
@@ -112,6 +126,10 @@ async function onUploaded(uploaded) {
       <DocumentList :create-mode="createMode" />
       <DocumentDetails v-if="!createMode" />
     </template>
+
+    <MethodStep v-else-if="view === 'createMethod'" :hash="currentHash" />
+
+    <CreateChunksStep v-else-if="view === 'createChunks'" :hash="currentHash" />
 
     <CourseList v-else-if="view === 'courses'" />
 

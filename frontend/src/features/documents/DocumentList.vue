@@ -84,12 +84,13 @@ function processLabel(doc) {
   return 'Обработать'
 }
 
-function openChunks(doc) {
-  location.hash = `#/documents/${doc.id}/chunks`
-}
-
 function goCourses() {
   location.hash = '#/courses'
+}
+
+function goToMethod() {
+  const ids = selectedIds.value.join(',')
+  location.hash = `#/create/method?docs=${ids}`
 }
 
 function isSelectable(doc) {
@@ -304,7 +305,6 @@ async function submit(flags = {}) {
                   @click="process(doc)"
                 >{{ doc.status === 'PROCESSING' ? 'Обработка…' : processLabel(doc) }}</button>
                 <button v-if="doc.text_length" :disabled="busy" @click="docs.select(doc, 'text')">Текст</button>
-                <button v-if="doc.chunks_count" :disabled="busy" @click="openChunks(doc)">Фрагменты</button>
                 <button :disabled="busy" @click="docs.select(doc, 'log')">Журнал</button>
                 <button :disabled="doc.status === 'PROCESSING' || busy" @click="remove(doc)">Удалить</button>
               </td>
@@ -321,9 +321,7 @@ async function submit(flags = {}) {
 
       <div v-if="createMode" class="row end" style="margin-top: 1rem">
         <button type="button" :disabled="busy" @click="goCourses">Отмена</button>
-        <button class="primary" type="button" :disabled="!canSubmit" @click="submit()">
-          {{ busy ? 'Создаём…' : 'Создать курс' }}
-        </button>
+        <button class="primary" type="button" :disabled="!canSubmit" @click="goToMethod">Далее</button>
       </div>
     </template>
   </div>

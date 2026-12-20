@@ -146,7 +146,7 @@ async function addChunk() {
   <div class="card">
     <div class="row">
       <div>
-        <button type="button" class="button-link" @click="emit('back')">← К документам</button>
+        <button type="button" class="button-link" @click="emit('back')">← Назад</button>
         <h2 class="chunk-editor-title">Фрагменты: {{ fileName }}</h2>
       </div>
       <div class="toolbar">
