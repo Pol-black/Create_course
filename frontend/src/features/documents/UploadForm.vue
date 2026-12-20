@@ -82,7 +82,7 @@ function onDrop(event) {
       </template>
       <template v-else>
         <strong>Перетащите файлы сюда или нажмите, чтобы выбрать (можно несколько)</strong>
-        <p class="hint">PDF, DOCX или TXT, до 5 МБ каждый, до 10 файлов в одном курсе. Нужен текстовый документ, не скан.</p>
+        <p class="hint">PDF, DOCX или TXT, до 5 МБ каждый. Нужен текстовый документ, не скан.</p>
       </template>
     </div>
 

@@ -5,8 +5,8 @@ import DocumentList from './features/documents/DocumentList.vue'
 import DocumentDetails from './features/documents/DocumentDetails.vue'
 import ChunkEditor from './features/documents/ChunkEditor.vue'
 import CourseList from './features/courses/CourseList.vue'
-import CreateCourseForm from './features/courses/CreateCourseForm.vue'
 import CourseView from './features/courses/CourseView.vue'
+import { MAX_DOCUMENTS_PER_COURSE } from './shared/constants.js'
 import { useDocumentsStore } from './stores/documents.js'
 import { useUiStore } from './stores/ui.js'
 import { refreshAll } from './stores/refreshAll.js'
@@ -14,7 +14,8 @@ import { refreshAll } from './stores/refreshAll.js'
 const docs = useDocumentsStore()
 const ui = useUiStore()
 
-const view = ref('documents') // documents | chunks | courses | createCourse | course
+const view = ref('documents') // documents | chunks | courses | course
+const createMode = ref(false)
 const courseId = ref(null)
 const chunkDocId = ref(null)
 
@@ -35,17 +36,26 @@ function readHash() {
   if (chunksMatch) {
     chunkDocId.value = Number(chunksMatch[1])
     view.value = 'chunks'
-  } else if (location.hash === '#/courses/new') {
+    createMode.value = false
+  } else if (location.hash === '#/courses/new' || location.hash === '#/create') {
+    if (location.hash === '#/courses/new') {
+      history.replaceState(null, '', `${location.pathname}${location.search}#/create`)
+    }
     courseId.value = null
-    view.value = 'createCourse'
+    chunkDocId.value = null
+    view.value = 'documents'
+    createMode.value = true
   } else if (courseMatch) {
     courseId.value = Number(courseMatch[1])
     view.value = 'course'
+    createMode.value = false
   } else if (location.hash === '#/courses') {
     view.value = 'courses'
+    createMode.value = false
   } else {
     view.value = 'documents'
     chunkDocId.value = null
+    createMode.value = false
   }
 }
 
@@ -75,7 +85,7 @@ async function onUploaded(uploaded) {
         >Документы</a>
         <a
           href="#/courses"
-          :class="{ active: view === 'courses' || view === 'course' || view === 'createCourse' }"
+          :class="{ active: view === 'courses' || view === 'course' }"
           @click.prevent="go('courses')"
         >Курсы</a>
       </nav>
@@ -90,17 +100,18 @@ async function onUploaded(uploaded) {
     />
 
     <template v-else-if="view === 'documents'">
-      <p class="subtitle">
+      <p v-if="createMode" class="subtitle">
+        Отметьте обработанные документы (не больше {{ MAX_DOCUMENTS_PER_COURSE }}) и нажмите «Создать курс».
+      </p>
+      <p v-else class="subtitle">
         Загрузите документ и нажмите «Обработать»: система извлечёт текст, очистит его и разобьёт на фрагменты.
         Курс создаётся на странице «Курсы».
       </p>
       <UploadForm @uploaded="onUploaded" />
       <div v-if="docs.notice" class="alert ok">{{ docs.notice }}</div>
-      <DocumentList />
-      <DocumentDetails />
+      <DocumentList :create-mode="createMode" />
+      <DocumentDetails v-if="!createMode" />
     </template>
-
-    <CreateCourseForm v-else-if="view === 'createCourse'" />
 
     <CourseList v-else-if="view === 'courses'" />
 

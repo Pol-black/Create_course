@@ -14,7 +14,7 @@ function openCourse(id) {
 }
 
 function openCreate() {
-  location.hash = '#/courses/new'
+  location.hash = '#/create'
 }
 
 async function run(action) {
@@ -45,7 +45,7 @@ const when = (iso) => new Date(iso).toLocaleString('ru-RU')
       <button class="primary" type="button" @click="openCreate">Создать курс</button>
     </div>
     <p class="hint">
-      Выберите документы на форме «Создать курс». Один и тот же набор файлов может дать несколько курсов.
+      «Создать курс» откроет вкладку Документы в режиме выбора. Один и тот же набор файлов может дать несколько курсов.
     </p>
 
     <div v-if="error" class="alert error">{{ error }}</div>

@@ -130,6 +130,38 @@ a { color: var(--accent); }
   outline-offset: 1px;
   border-color: var(--accent);
 }
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+.pagination-btn {
+  min-width: 36px;
+  padding: 6px 10px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.pagination-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  cursor: default;
+}
+.pagination-btn:not(.active):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pagination-ellipsis {
+  padding: 0 4px;
+  color: var(--muted);
+  user-select: none;
+}
 .button-link { padding: 8px 16px; border: 1px solid var(--line); border-radius: 6px; background: #fff; text-decoration: none; color: var(--text); }
 button.danger { color: var(--err); }
 .alert.warn { background: #fff8e6; color: #7a5200; border: 1px solid #f0d58c; }
