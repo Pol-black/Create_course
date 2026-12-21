@@ -1,6 +1,5 @@
 """
-Курсы через API на настоящей базе: создание, правка, версии, порядок, удаление, экспорт.
-Тесты пропускаются, если база недоступна (запускайте в Docker: docker compose exec backend pytest).
+Курсы через API на настоящей базе.
 """
 
 import pytest
@@ -25,12 +24,9 @@ pytestmark = pytest.mark.skipif(not _db_ready(), reason="нет доступно
 
 @pytest.fixture
 def course(client):
-    """
-    Создаем тестовый курс напрямую в БД.
-    Это дает нам чистые данные для тестирования REST API (правки, версии, удаление).
-    """
+    """Тестовый курс."""
     with SessionLocal() as s:
-        # 1. Создаем исходный документ
+        # 1. Исходный документ
         doc = Document(
             file_name="test_doc.txt", 
             file_type="TXT", 
@@ -42,7 +38,7 @@ def course(client):
         s.add(doc)
         s.commit()
 
-        # 2. Создаем курс
+        # 2. Курс
         c = Course(
             title="Тестовый курс", 
             status="READY", 
@@ -50,7 +46,7 @@ def course(client):
         )
         s.add(c)
         s.flush()
-        service.link_documents(s, c.id, [doc.id])  # курс связан с документом таблицей course_document
+        service.link_documents(s, c.id, [doc.id])  # связь курса с документом
         s.commit()
 
         s1 = service.add_section(s, c.id, "Раздел 1")
@@ -70,17 +66,17 @@ def course(client):
 
         course_id = c.id
 
-    # Запрашиваем созданный курс через API
+    # курс через API
     response = client.get(f"/api/courses/{course_id}")
     assert response.status_code == 200, "Ошибка при запросе созданного в фикстуре курса"
     data = response.json()
     
     yield data
     
-    # Очистка после теста 
+    # очистка после теста
     with SessionLocal() as s:
         for c in s.query(Course).filter(Course.id == data["id"]):
-            s.delete(c)  # курс не удаляется вместе с документом (связь через course_document), поэтому отдельно
+            s.delete(c)  # удаление курса
         for doc in s.query(Document).filter(Document.id.in_([d["id"] for d in data["documents"]])):
             s.delete(doc)
         s.commit()

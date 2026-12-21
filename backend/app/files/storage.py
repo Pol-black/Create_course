@@ -41,7 +41,7 @@ class SavedFile:
 
 
 def detect_file_type(file_name: str) -> FileType:
-    """Определить тип по расширению имени файла"""
+    """Тип файла по расширению"""
     suffix = Path(file_name).suffix.lower()
     if suffix == ".doc":
         raise UnsupportedFileType(HINT_OLD_DOC)
@@ -87,7 +87,7 @@ def save_upload(upload: UploadFile) -> SavedFile:
 
 
 def delete_file(path: str | Path | None) -> None:
-    """Удалить файл документа с диска"""
+    """Удаление файла документа"""
     if path:
         Path(path).unlink(missing_ok=True)
 

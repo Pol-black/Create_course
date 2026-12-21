@@ -18,7 +18,7 @@ async function handle(response) {
   }
   return body
 }
-/** Общий fetch к `/api` + разбор ошибок — для feature-модулей (например chunksApi). */
+/** Запрос к `/api`. */
 export async function request(path, options) {
   return handle(await fetch(`${BASE}${path}`, options))
 }
@@ -108,7 +108,7 @@ export const generateCourse = async (documentId, { replace = false, allowDuplica
   )
 }
 
-/** Курс из выбранных документов. options: { replace?, allowDuplicate? } */
+/** Курс из выбранных документов. */
 export const generateCourseFrom = async (documentIds, options = {}) => {
   const replace = typeof options === 'boolean' ? options : Boolean(options.replace)
   const allowDuplicate = typeof options === 'boolean' ? false : Boolean(options.allowDuplicate)

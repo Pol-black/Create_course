@@ -1,4 +1,4 @@
-"""Загрузка только сохраняет файл; обработка запускается отдельным запросом."""
+"""Загрузка и обработка документов."""
 
 from datetime import datetime
 from types import SimpleNamespace

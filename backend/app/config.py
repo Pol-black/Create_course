@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     chunk_max_words: int = 1000
     chunk_min_words: int = 120
 
-    # Нарезка с помощью LLM: размер окна и предел длины фрагмента в символах
+    # Нарезка с помощью LLM
     llm_window_paragraphs: int = 10
     llm_window_chars: int = 3500
     llm_max_chunk_chars: int = 1000
@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     embedding_dims: int = 384
     embedding_cache_dir: Path = Path("/data/fastembed")
     chunk_similarity_threshold: float = 0.8
-    # Поиск фрагментов для «раздела по теме» (cosine к embedding темы)
+    # Поиск фрагментов для «раздела по теме»
     topic_search_top_k: int = 8
     topic_search_min_score: float = 0.35
 
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     llm_model: str = "openai/gpt-oss-20b"
     llm_fallback_model: str = ""
 
-    # Yandex Cloud: если задана YANDEX_CLOUD_MODEL, она используется как основная модель
+    # Yandex Cloud
     yandex_cloud_folder: str = ""
     yandex_cloud_api_key: str = ""
     yandex_cloud_model: str = ""
@@ -71,7 +71,7 @@ class Settings(BaseSettings):
 
     @property
     def use_yandex(self) -> bool:
-        """Yandex — основная модель, если указано название модели Yandex."""
+        """Модель Yandex."""
         return bool(self.yandex_cloud_model.strip())
 
     @property

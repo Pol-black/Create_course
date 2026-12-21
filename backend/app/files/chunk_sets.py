@@ -1,4 +1,4 @@
-"""Наборы фрагментов: создание для выбранного метода и выбор фрагментов курса."""
+"""Наборы фрагментов."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from app.models import (
     ChunkSet,
     Document,
     DocumentStatus,
+    SectionVersion,
     course_document,
-    section_version_chunk,
 )
 
 
@@ -28,7 +28,7 @@ def document_paragraphs(doc: Document):
 
 
 def document_baseline_set_id(session: Session, document_id: int) -> int | None:
-    """Первый набор baseline документа: в нём лежат фрагменты, сохранённые до появления наборов."""
+    """Первый набор baseline документа."""
     return session.scalar(
         select(ChunkSet.id)
         .where(ChunkSet.document_id == document_id, ChunkSet.method == "baseline")
@@ -155,7 +155,7 @@ def create_chunk_sets(session: Session, document_ids: list[int], method: str) ->
 
 
 def create_baseline_set(session: Session, doc: Document) -> ChunkSet | None:
-    """Новый набор baseline из сохранённого текста документа, без фиксации транзакции."""
+    """Новый набор baseline."""
     chunks = chunk_paragraphs("baseline", document_paragraphs(doc))
     if not chunks:
         return None
@@ -198,7 +198,7 @@ def set_is_used_by_course(session: Session, chunk_set_id: int) -> bool:
 
 
 def copy_chunk_set(session: Session, source: ChunkSet) -> ChunkSet:
-    """Копия набора, чтобы новый курс не делил фрагменты с другим курсом."""
+    """Копия набора фрагментов."""
     copied = ChunkSet(document_id=source.document_id, method=source.method)
     session.add(copied)
     session.flush()
@@ -223,7 +223,7 @@ def copy_chunk_set(session: Session, source: ChunkSet) -> ChunkSet:
 
 
 def delete_unused_sets_of_courses(session: Session, set_ids: list[int]) -> None:
-    """Удалить наборы удалённых курсов, если их больше не использует ни один курс."""
+    """Удаление неиспользуемых наборов фрагментов."""
     ids = [i for i in set_ids if i is not None]
     if not ids:
         return
@@ -233,13 +233,23 @@ def delete_unused_sets_of_courses(session: Session, set_ids: list[int]) -> None:
             select(course_document.c.chunk_set_id).where(course_document.c.chunk_set_id.in_(ids))
         )
     )
-    referenced = set(
-        session.scalars(
-            select(Chunk.chunk_set_id)
-            .join(section_version_chunk, section_version_chunk.c.chunk_id == Chunk.id)
-            .where(Chunk.chunk_set_id.in_(ids))
+    source_ids: set[int] = set()
+    for content in session.scalars(select(SectionVersion.content)):
+        for item in (content or {}).get("source_chunk_ids") or []:
+            try:
+                source_ids.add(int(item))
+            except (TypeError, ValueError):
+                continue
+    referenced = set()
+    if source_ids:
+        referenced = set(
+            session.scalars(
+                select(Chunk.chunk_set_id).where(
+                    Chunk.id.in_(source_ids),
+                    Chunk.chunk_set_id.in_(ids),
+                )
+            )
         )
-    )
     removable = [i for i in ids if i not in still_used and i not in referenced]
     if removable:
         session.execute(delete(ChunkSet).where(ChunkSet.id.in_(removable)))

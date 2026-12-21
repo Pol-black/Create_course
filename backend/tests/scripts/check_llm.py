@@ -1,7 +1,5 @@
 """
-Проверка настройки LLM из консоли (без запуска сайта):
-
-    docker compose exec backend python -m app.scripts.check_llm
+Проверка настройки LLM.
 """
 
 import sys

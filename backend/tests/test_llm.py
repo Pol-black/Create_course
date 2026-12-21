@@ -63,7 +63,7 @@ def test_extract_json_rejects_garbage(text):
 def test_prompt_substitutes_variables_and_keeps_json_braces():
     system, user = load_prompt("course_outline", chunks="[1] Заголовок: текст")
     assert "[1] Заголовок: текст" in user
-    assert '"sections"' in system  # фигурные скобки примера JSON не сломались
+    assert '"sections"' in system  # пример JSON
 
 
 def test_prompt_missing_variable_is_error():
@@ -101,7 +101,7 @@ def test_generate_retries_after_broken_json():
     llm, fake = service(["это не json", json.dumps(OUTLINE)])
     result = llm.generate("course_outline", CourseOutline, chunks="x")
     assert result.attempts == 2
-    # во втором запросе модели показали её ответ и ошибку
+    # повторный запрос
     roles = [m["role"] for m in fake.calls[1]["messages"]]
     assert roles == ["system", "user", "assistant", "user"]
 
@@ -134,7 +134,7 @@ def test_json_mode_sets_response_format():
     assert fake.calls[0]["response_format"] == {"type": "json_object"}
 
 
-# --- ошибки провайдера превращаются в понятные ---
+# --- ошибки провайдера ---
 
 @pytest.mark.parametrize(
     "error, code",

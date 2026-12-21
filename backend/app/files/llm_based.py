@@ -24,7 +24,7 @@ def _prompt_text(kind: str) -> str:
 
 
 def paragraph_bodies(text: str) -> list[tuple[int, int]]:
-    """Интервалы непустых абзацев: [start, end), без пустых строк вокруг."""
+    """Интервалы непустых абзацев."""
     bodies: list[tuple[int, int]] = []
     offset = 0
     current_start: int | None = None
@@ -157,7 +157,7 @@ def llm_group_bodies(text: str, llm: LLMService) -> list[tuple[int, int]]:
             chosen = groups
             start = end
         elif len(groups) == 1:
-            # Окно целиком одна тема: сдвигаем начало, последний абзац оставляем для стыка.
+            # окно из одной темы
             only_start, only_end = groups[0]
             if only_end > only_start:
                 grouped.append((bodies[only_start - 1][0], bodies[only_end - 2][1]))

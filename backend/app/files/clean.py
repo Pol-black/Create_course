@@ -33,7 +33,7 @@ _LIGATURES = {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl",
 
 def normalize_chars(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n")
-    text = re.sub("\u00ad(?=\n)", "\u2063", text)  # мягкий перенос в конце строки -> метка
+    text = re.sub("\u00ad(?=\n)", "\u2063", text)  # мягкий перенос в конце строки
     text = _INVISIBLE.sub("", text)
     text = _SPACES.sub(" ", text)
     text = _CONTROL.sub("", text)
@@ -73,7 +73,7 @@ def _code_indices(lines: list[str]) -> set[int]:
 
 
 def strip_page_noise(pages: list[tuple[int | None, list[str]]]) -> list[tuple[int | None, list[str]]]:
-    """Убрать номера страниц и колонтитулы."""
+    """Номера страниц и колонтитулы."""
     count = len(pages)
     edges: list[list[int]] = []
     counter: Counter = Counter()
@@ -175,7 +175,7 @@ def looks_hard_wrapped(lines: list[str]) -> bool:
     if len(lengths) < 6:
         return False
     p90 = lengths[int(0.9 * (len(lengths) - 1))]
-    if p90 < 45 or p90 > 130:  # очень длинные строки – это абзацы, а не перенос по ширине
+    if p90 < 45 or p90 > 130:  # длинные строки
         return False
     near_width = sum(1 for n in lengths if n >= 0.8 * p90)
     return near_width / len(lengths) >= 0.5
@@ -197,8 +197,8 @@ def _unescape(line: str) -> str:
 
 
 def _glue(out: str, nxt: str) -> str:
-    """Склеить две соседние строки абзаца; решает, что делать с переносом через дефис."""
-    if out.endswith(_SHY_BREAK):  # мягкий перенос: склеиваем без дефиса
+    """Склейка двух соседних строк абзаца."""
+    if out.endswith(_SHY_BREAK):  # мягкий перенос
         return out[:-1] + nxt
     m = _TAIL.search(out)
     if not m:
@@ -216,11 +216,11 @@ def _glue(out: str, nxt: str) -> str:
         return out + nxt  # из-за
     if last == "по" and re.search(r"(ски|ому|ему)$", low):
         return out + nxt  # по-русски
-    return out[:-1] + nxt  # обычный перенос: убираем дефис
+    return out[:-1] + nxt  # обычный перенос
 
 
 def _join_lines(lines: list[str]) -> str:
-    """Склеить строки абзаца."""
+    """Склейка строк абзаца."""
     out = lines[0]
     for nxt in lines[1:]:
         out = _glue(out, nxt)
@@ -228,7 +228,7 @@ def _join_lines(lines: list[str]) -> str:
 
 
 def _plausible_heading(text: str) -> bool:
-    """Отсеять обрывки таблиц и кода."""
+    """Обрывки таблиц и кода."""
     t = text.strip()
     if len(t) < 2 or t[0].islower() or t.count("(") != t.count(")"):
         return False
@@ -294,7 +294,7 @@ def build_paragraphs(
     items: list[tuple[int | None, str]], *, hard_wrapped: bool,
     hints: dict[str, int], is_pdf: bool,
 ) -> list[Para]:
-    """Из строк собрать абзацы и заголовки."""
+    """Абзацы и заголовки."""
     width = _line_width(items) if hard_wrapped else 0
     explicit = not is_pdf and any(_MARKDOWN_HEADING.match(line.strip()) for _, line in items)
     has_hints = bool(hints) or explicit

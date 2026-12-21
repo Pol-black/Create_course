@@ -38,7 +38,7 @@ pytestmark = pytest.mark.skipif(not _db_ready(), reason="нет доступно
 
 
 def _vec(*ones: int, dim: int = 384) -> list[float]:
-    """Базисный вектор длины EMBEDDING_DIMS (иначе pgvector не примет запись)."""
+    """Базисный вектор."""
     out = [0.0] * dim
     for i in ones:
         out[i] = 1.0
@@ -134,7 +134,7 @@ def test_search_order_and_threshold(client, topic_course, monkeypatch):
     assert r.status_code == 200, r.text
     hits = r.json()["hits"]
     ids = [h["chunk_id"] for h in hits]
-    # async (ортогональный) ниже порога 0.5 — не в выдаче
+    # async ниже порога
     assert topic_course["async_id"] not in ids
     assert ids[0] == topic_course["linq_id"]  # score 1.0
     assert topic_course["near_id"] in ids
@@ -176,7 +176,7 @@ def test_format_chunks_respects_limit():
     ]
     text, used = format_chunks(chunks, max_chars=250)
     assert used  # хотя бы первый
-    assert len(text) <= 250 + 50  # обрезка с хвостом допускает небольшой запас в format_chunks
+    assert len(text) <= 250 + 50  # длина текста
 
 
 def test_generate_by_topic_creates_section(client, topic_course, monkeypatch):
@@ -223,7 +223,7 @@ def test_generate_by_topic_creates_section(client, topic_course, monkeypatch):
     assert r.status_code == 202, r.text
     section_id = r.json()["id"]
 
-    # BackgroundTasks в TestClient успевают до возврата из client.post
+    # фоновые задачи
     course = client.get(f"/api/courses/{topic_course['course_id']}").json()
     body = next(s for s in course["sections"] if s["id"] == section_id)
     assert body["status"] in ("READY", "HAS_ISSUES")
@@ -240,7 +240,7 @@ def test_generate_by_topic_creates_section(client, topic_course, monkeypatch):
 
 
 def test_insert_after_middle_shifts_positions(topic_course, monkeypatch):
-    """Вставка между разделами не должна падать на UNIQUE (course_id, position)."""
+    """Вставка между разделами."""
     monkeypatch.setattr(settings, "llm_api_key", "test-key")
     course_id = topic_course["course_id"]
     first_id = topic_course["section_id"]

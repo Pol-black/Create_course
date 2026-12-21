@@ -1,8 +1,5 @@
 <script setup>
-/**
- * Два шага: тема (+ файлы курса) → найденные фрагменты с галочками → создать раздел.
- * Чанки не открываем на отдельной странице — только превью.
- */
+/** Раздел по теме. */
 import { computed, ref, watch } from 'vue'
 import { generateSectionByTopic, searchSectionsByTopic } from '../../shared/api.js'
 
@@ -45,7 +42,7 @@ const selectedChunkIds = computed(() =>
   hits.value.filter((h) => selected.value[h.chunk_id]).map((h) => h.chunk_id),
 )
 
-/** Сколько отмеченных фрагментов примерно влезут в LLM_MAX_INPUT_CHARS (оценка по excerpt). */
+/** Число отмеченных фрагментов в пределах LLM_MAX_INPUT_CHARS. */
 const fitCount = computed(() => {
   let used = 0
   let count = 0

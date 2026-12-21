@@ -1,4 +1,4 @@
-"""Заглушка вместо настоящей модели: отдаёт заготовленные ответы."""
+"""Заглушка модели."""
 
 from types import SimpleNamespace
 
@@ -9,7 +9,7 @@ def make_response(content: str, finish_reason: str = "stop") -> SimpleNamespace:
 
 
 class FakeClient:
-    """Каждый вызов берёт следующий элемент списка: строка — ответ, исключение — бросается."""
+    """Заготовленные ответы."""
 
     def __init__(self, replies: list) -> None:
         self._replies = list(replies)

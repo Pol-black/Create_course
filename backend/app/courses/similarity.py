@@ -22,7 +22,7 @@ def _as_list(vec) -> list[float] | None:
 def ensure_embeddings(
     session: Session, document_ids: list[int], chunk_ids: list[int] | None = None
 ) -> dict[int, list[float]]:
-    """id -> вектор. Отсутствующие эмбеддинги досчитываются и пишутся в БД."""
+    """Эмбеддинги фрагментов."""
     condition = Chunk.document_id.in_(document_ids)
     if chunk_ids is not None:
         condition = Chunk.id.in_(chunk_ids)
@@ -46,11 +46,7 @@ def cluster_ids(
     items: list[tuple[int, list[float]]],
     threshold: float | None = None,
 ) -> list[list[int]]:
-    """
-    items: (chunk_id, embedding), порядок = желаемый порядок представителей
-    (обычно position по документам курса).
-    Возвращает кластеры: внутри — в исходном порядке; сами кластеры — по первому id.
-    """
+    """Кластеры похожих фрагментов."""
     if not items:
         return []
     thr = settings.chunk_similarity_threshold if threshold is None else threshold
@@ -96,7 +92,7 @@ def cluster_sources(
     threshold: float | None = None,
     course_id: int | None = None,
 ) -> list[list[SourceChunk]]:
-    """Кластеры SourceChunk: представитель = первый в каждом списке."""
+    """Кластеры SourceChunk."""
     if not chunks:
         return []
     chunk_ids = [c.id for c in chunks] if course_id is not None else None

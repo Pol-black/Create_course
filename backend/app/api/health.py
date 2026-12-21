@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 def check_db(db: Session) -> JSONResponse:
-    """Проверка связи с бд и возрат готового ответа"""
+    """Проверка связи с базой данных"""
     try:
         db.execute(text("SELECT 1"))
     except SQLAlchemyError:
@@ -18,13 +18,13 @@ def check_db(db: Session) -> JSONResponse:
     return JSONResponse(content={"status": "ok", "db": "ok"})
 
 
-# liveness: процесс жив
+# liveness
 @router.get("/health/live")
 def live() -> dict:
     return {"status": "ok"}
 
 
-# readiness: готов принимать запросы
+# readiness
 @router.get("/health/ready")
 def ready(db: Session = Depends(get_db)) -> JSONResponse:
     return check_db(db)

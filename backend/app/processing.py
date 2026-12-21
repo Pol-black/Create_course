@@ -1,6 +1,5 @@
 """
 Обработка документа: извлечение текста и очистка.
-Деление на фрагменты выполняется при создании курса, после выбора метода.
 """
 
 import logging
@@ -32,7 +31,7 @@ def mark_failed(doc_id: int, message: str) -> None:
 
 
 def process_document(doc_id: int) -> None:
-    """Подготовить текст документа. Существующие фрагменты не изменяются."""
+    """Подготовка текста документа."""
     try:
         with SessionLocal() as session:
             doc = session.get(Document, doc_id)

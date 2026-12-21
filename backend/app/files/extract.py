@@ -30,7 +30,7 @@ class Page:
 
     number: int | None
     text: str
-    # PDF: строки, набранные крупным или жирным шрифтом -> уровень заголовка (1 — самый крупный)
+    # заголовки PDF
     headings: dict[str, int] = field(default_factory=dict)
 
 
@@ -85,7 +85,7 @@ def _body_size(fragments_by_page: list[list[Fragment]]) -> float:
 
 
 def _heading_hints(fragments_by_page: list[list[Fragment]]) -> list[dict[str, int]]:
-    """По шрифтам определить, какие строки PDF — заголовки."""
+    """Заголовки PDF по шрифтам."""
     chars: Counter = Counter()
     bold_chars = total = 0
     for fragments in fragments_by_page:
@@ -99,7 +99,7 @@ def _heading_hints(fragments_by_page: list[list[Fragment]]) -> list[dict[str, in
         return [{} for _ in fragments_by_page]
 
     body_size = body_size_of(chars)
-    bold_allowed = bold_chars / total < 0.4  # если жирным набрано полдокумента, жирность ничего не значит
+    bold_allowed = bold_chars / total < 0.4  # доля жирного текста
 
     def is_heading_style(size: float, bold: bool) -> bool:
         if size >= body_size * 1.12:
@@ -140,7 +140,7 @@ def _heading_hints(fragments_by_page: list[list[Fragment]]) -> list[dict[str, in
 
 
 def _insert_paragraph_breaks(text: str, fragments: list[Fragment], body_size: float) -> str:
-    """Вставить пустую строку там, где между строками PDF заметно больший интервал."""
+    """Границы абзацев PDF."""
     starts: list[list] = []  # [начало строки, y, размер, нужен ли пропуск перед строкой]
     prev_y = None
     for frag_text, size, _bold, _x, y in fragments:
@@ -272,7 +272,7 @@ _CODE_SOFT = re.compile(r"[;{}=]|//|\w\(.*\)")
 
 
 def _merge_rows(blocks: list[list[_Line]]) -> list[list[_Line]]:
-    """Короткие блоки на одной строке страницы склеить в одну строку."""
+    """Блоки на одной строке страницы."""
     flat = [ln for b in blocks for ln in b]
     sizes: dict[int, int] = Counter(ln.block for ln in flat)
     plan: list[tuple[_Line, _Line]] = []
@@ -316,7 +316,7 @@ def _is_code_line(line: _Line, body_height: float) -> bool:
 
 
 def _mark_code(blocks: list[list[_Line]], body_height: float) -> list[list[tuple[str, float]]]:
-    """Подряд идущие строки кода оформить одним блоком."""
+    """Блок строк кода."""
     flat: list[_Line] = [ln for b in blocks for ln in b]
     merged_flat: list[_Line] = []
     for idx, ln in enumerate(flat):
@@ -444,7 +444,7 @@ def _extract_pdf_poppler(path: Path) -> list[Page] | None:
 
 
 def extract_pdf(path: Path) -> list[Page]:
-    """Достать текст из PDF постранично."""
+    """Текст PDF по страницам."""
     fallback = _extract_pdf_pypdf(path) 
     primary = _extract_pdf_poppler(path)
     if primary is None or len(primary) != len(fallback):
@@ -529,7 +529,7 @@ def _table_lines(table: Table) -> list[str]:
 
 
 def extract_docx(path: Path) -> list[Page]:
-    """Достать текст из DOCX."""
+    """Текст DOCX."""
     try:
         document = docx.Document(str(path))
     except Exception as exc:
@@ -551,7 +551,7 @@ def extract_docx(path: Path) -> list[Page]:
     return [Page(None, "\n".join(lines))]
 
 
-# ---------------------------------------------------------------- TXT
+# TXT
 
 _BOMS = (
     (b"\xff\xfe\x00\x00", "utf-32"),
@@ -590,7 +590,7 @@ def _looks_like_utf8(data: bytes) -> bool:
 
 
 def decode_text(data: bytes) -> str:
-    """Расшифровать байты TXT."""
+    """Текст TXT."""
     for bom, encoding in _BOMS:
         if data.startswith(bom):
             try:

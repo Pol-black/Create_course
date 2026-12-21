@@ -1,5 +1,5 @@
 """
-Работа с курсами в базе: чтение, правки, порядок разделов, версии.
+Курсы в базе.
 """
 
 from typing import Any
@@ -21,7 +21,6 @@ from app.models import (
     SectionStatus,
     SectionVersion,
     course_document,
-    section_version_chunk,
 )
 
 OFFSET = 1_000_000  
@@ -39,7 +38,7 @@ def get_course(session: Session, course_id: int) -> Course:
 
 
 def touch_course(session: Session, course_id: int) -> None:
-    """Обновить время изменения курса (его ставит триггер на UPDATE)."""
+    """Время изменения курса."""
     session.execute(update(Course).where(Course.id == course_id).values(title=Course.title))
 
 
@@ -75,19 +74,52 @@ def section_view(
 # источники разделов
 
 def section_sources(session: Session, version_ids: list[int]) -> dict[int, list[dict[str, str]]]:
-    """Для каждой версии раздела: файлы и страницы фрагментов, на которых она основана."""
+    """Источники версий разделов."""
     if not version_ids:
         return {}
+    versions = session.execute(
+        select(SectionVersion.id, SectionVersion.content, Section.course_id)
+        .join(Section, Section.id == SectionVersion.section_id)
+        .where(SectionVersion.id.in_(version_ids))
+    ).all()
+
+    allowed_by_course: dict[int, set[int]] = {}
+    wanted_by_version: dict[int, list[int]] = {}
+    chunk_ids: set[int] = set()
+    for version_id, content, course_id in versions:
+        if course_id not in allowed_by_course:
+            allowed_by_course[course_id] = course_chunk_ids(session, course_id)
+        allowed = allowed_by_course[course_id]
+        wanted: list[int] = []
+        for item in (content or {}).get("source_chunk_ids") or []:
+            try:
+                chunk_id = int(item)
+            except (TypeError, ValueError):
+                continue
+            if chunk_id in allowed and chunk_id not in wanted:
+                wanted.append(chunk_id)
+        wanted_by_version[version_id] = wanted
+        chunk_ids.update(wanted)
+
+    if not chunk_ids:
+        return {}
+
     rows = session.execute(
-        select(section_version_chunk.c.section_version_id, Document.id, Document.file_name, Chunk.page_from, Chunk.page_to)
-        .join(Chunk, Chunk.id == section_version_chunk.c.chunk_id)
+        select(Chunk.id, Document.id, Document.file_name, Chunk.page_from, Chunk.page_to, Chunk.position)
         .join(Document, Document.id == Chunk.document_id)
-        .where(section_version_chunk.c.section_version_id.in_(version_ids))
+        .where(Chunk.id.in_(chunk_ids))
         .order_by(Document.id, Chunk.position)
     ).all()
+    by_chunk = {row[0]: row for row in rows}
+
     grouped: dict[int, dict[str, list[tuple[int | None, int | None]]]] = {}
-    for version_id, _doc_id, name, page_from, page_to in rows:
-        grouped.setdefault(version_id, {}).setdefault(name, []).append((page_from, page_to))
+    for version_id, wanted in wanted_by_version.items():
+        ordered = sorted(
+            (by_chunk[chunk_id] for chunk_id in wanted if chunk_id in by_chunk),
+            key=lambda row: (row[1], row[5]),
+        )
+        for _chunk_id, _doc_id, name, page_from, page_to, _position in ordered:
+            grouped.setdefault(version_id, {}).setdefault(name, []).append((page_from, page_to))
     return {
         v: [{"file": name, "pages": pages_text(ranges)} for name, ranges in files.items()]
         for v, files in grouped.items()
@@ -126,7 +158,7 @@ def link_documents(
 
 
 def courses_with_documents(session: Session, document_ids: list[int]) -> list[Course]:
-    """Курсы, составленные ровно из этого набора документов (порядок не важен)."""
+    """Курсы из этого набора документов."""
     wanted = set(document_ids)
     rows = session.execute(
         select(course_document.c.course_id, course_document.c.document_id).where(
@@ -143,8 +175,7 @@ def courses_with_documents(session: Session, document_ids: list[int]) -> list[Co
 
 
 def delete_courses_only_of(session: Session, document_id: int) -> int:
-    """Удалить курсы, у которых этот документ единственный (при удалении документа). 
-       Курсы из нескольких документов остаются."""
+    """Удаление курсов из одного документа."""
     single = select(course_document.c.course_id).group_by(course_document.c.course_id).having(func.count() == 1)
     mine = select(course_document.c.course_id).where(
         course_document.c.document_id == document_id, course_document.c.course_id.in_(single)
@@ -168,7 +199,7 @@ def course_linked_set_ids(session: Session, course_id: int) -> list[int]:
 
 
 def delete_course_with_sets(session: Session, course: Course) -> None:
-    """Удалить курс и наборы фрагментов, которые больше не использует ни один курс."""
+    """Удаление курса и неиспользуемых наборов фрагментов."""
     set_ids = course_linked_set_ids(session, course.id)
     session.delete(course)
     session.flush()
@@ -261,7 +292,7 @@ def add_version(
     user_hint: str | None = None,
     check_result: dict[str, Any] | None = None,
 ) -> SectionVersion:
-    """Записать новую версию раздела и сделать её текущей."""
+    """Новая версия раздела."""
     content = C.SectionContentIn.model_validate(content).model_dump()  
     last = session.scalar(select(func.max(SectionVersion.version_no)).where(SectionVersion.section_id == section.id)) or 0
     version = SectionVersion(
@@ -270,14 +301,6 @@ def add_version(
     )
     session.add(version)
     session.flush()
-
-    course = session.get(Course, section.course_id)
-    wanted = list(dict.fromkeys(content.get("source_chunk_ids") or []))
-    if wanted:
-        allowed = course_chunk_ids(session, course.id)
-        valid = [c for c in wanted if c in allowed]
-        if valid:
-            session.execute(section_version_chunk.insert(), [{"section_version_id": version.id, "chunk_id": c} for c in valid])
 
     section.current_version_id = version.id
     section.title = content["title"]
@@ -331,7 +354,7 @@ def list_versions(session: Session, section_id: int) -> list[dict[str, Any]]:
 
 
 def restore_version(session: Session, section_id: int, version_id: int) -> Section:
-    """Вернуться к прошлой версии."""
+    """Возврат к прошлой версии."""
     section = get_section(session, section_id)
     old = session.get(SectionVersion, version_id)
     if old is None or old.section_id != section.id:
@@ -344,7 +367,7 @@ def restore_version(session: Session, section_id: int, version_id: int) -> Secti
 # структура
 
 def renumber(session: Session, course_id: int, ordered_ids: list[int]) -> None:
-    """Расставить позиции 0..n-1 в заданном порядке."""
+    """Позиции разделов."""
     session.execute(update(Section).where(Section.course_id == course_id).values(position=Section.position + OFFSET))
     for position, section_id in enumerate(ordered_ids):
         session.execute(update(Section).where(Section.id == section_id).values(position=position))
@@ -415,7 +438,7 @@ def create_course(
     model: str | None = None,
     prompt_name: str | None = None,
 ) -> Course:
-    """Сохранить курс целиком."""
+    """Сохранение курса."""
     course = Course(title=title, description=description, goals=goals, status=CourseStatus.READY)
     session.add(course)
     session.flush()

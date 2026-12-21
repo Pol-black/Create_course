@@ -115,7 +115,7 @@ def test_last_group_moves_to_next_window(monkeypatch):
     joined = "\n\n".join(pieces)
     for paragraph in paragraphs:
         assert paragraph in joined
-    # Последняя группа окна 1,2,3 переносится в следующее окно.
+    # стык окон
     first_request = llm.calls[0][1]["content"]
     assert "1. Абзац 1." in first_request
     assert "3. Абзац 3." in first_request

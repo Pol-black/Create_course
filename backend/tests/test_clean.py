@@ -27,7 +27,7 @@ def test_headers_footers_and_page_numbers_removed():
 
 
 def test_dehyphenation_and_reflow():
-    # Текст, обрезанный по ширине около 60 символов, как в старых TXT
+    # текст с переносом по ширине
     sentence = "Оператор обязан проверить исправность оборудования перед началом смены и записать результат."
     lines = []
     for _ in range(4):

@@ -30,7 +30,7 @@ def _courses_for_doc(session, doc_id: int) -> list[Course]:
 
 
 def _mark_ready(course_id: int) -> None:
-    """Фон в тестах отключён — иначе курс вечно GENERATING и мешает проверкам режимов."""
+    """Готовый курс."""
     with SessionLocal() as s:
         course = s.get(Course, course_id)
         assert course is not None

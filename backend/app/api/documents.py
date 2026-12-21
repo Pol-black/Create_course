@@ -156,7 +156,7 @@ def chunk_out(c: Chunk) -> ChunkOut:
     )
 
 
-# Загрузка: сохраняем файл. Текст извлекается по кнопке «Обработать».
+# Загрузка
 
 @router.post("", response_model=DocumentOut, status_code=201)
 def upload_document(
@@ -266,7 +266,7 @@ def get_document_text(doc_id: int, session: Session = Depends(get_db)) -> Docume
 
 @router.post("/chunk-sets", status_code=201)
 def create_document_chunk_sets(body: ChunkSetCreateIn, session: Session = Depends(get_db)) -> dict:
-    """Создать новый набор фрагментов выбранного метода для каждого документа."""
+    """Наборы фрагментов выбранного метода."""
     sets = create_chunk_sets(session, body.document_ids, body.method)
     return {"method": body.method, "sets": sets}
 

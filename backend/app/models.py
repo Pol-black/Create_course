@@ -84,21 +84,7 @@ def updated_at_column() -> Mapped[datetime]:
     )
 
 
-# Связь "версия раздела" и "фрагменты-источники"
-section_version_chunk = Table(
-    "section_version_chunk",
-    Base.metadata,
-    Column(
-        "section_version_id",
-        BigInteger,
-        ForeignKey("section_version.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column("chunk_id", BigInteger, ForeignKey("chunk.id", ondelete="CASCADE"), primary_key=True),
-)
-
-
-# Связь «курс - документы»: курс может строиться из нескольких документов
+# Связь «курс - документы»
 course_document = Table(
     "course_document",
     Base.metadata,
@@ -132,7 +118,7 @@ class Document(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
-    # Курс не удаляется вместе с документом
+    # Курсы документа
     courses: Mapped[list["Course"]] = relationship(
         secondary=course_document,
         back_populates="documents",
@@ -146,7 +132,7 @@ class Document(Base):
     )
 
 
-# Набор фрагментов документа, полученный одним методом нарезки
+# Набор фрагментов документа
 class ChunkSet(Base):
     __tablename__ = "chunk_set"
 
@@ -174,7 +160,7 @@ class Chunk(Base):
     page_from: Mapped[int | None] = mapped_column(Integer)
     page_to: Mapped[int | None] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text, nullable=False)
-    # Заполняется при обработке / правке фрагмента (см. embeddings.py); NULL = ещё не посчитан
+    # Эмбеддинг фрагмента
     embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
 
     document: Mapped["Document"] = relationship(back_populates="chunks")
@@ -258,10 +244,6 @@ class SectionVersion(Base):
     created_at: Mapped[datetime] = created_at_column()
 
     section: Mapped["Section"] = relationship(back_populates="versions")
-    chunks: Mapped[list["Chunk"]] = relationship(
-        secondary=section_version_chunk,
-        passive_deletes=True,
-    )
 
 
 # Журнал обработки

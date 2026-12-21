@@ -1,5 +1,5 @@
 """
-Ручное создание, правка, удаление, объединение и разделение фрагментов.
+Ручные правки фрагментов.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def _ordered_chunks(session: Session, document_id: int, chunk_set_id: int | None
 def _renumber(
     session: Session, document_id: int, ordered_ids: list[int], chunk_set_id: int | None = None
 ) -> None:
-    """Выставить position 0..n-1 в заданном порядке (через сдвиг, из‑за UNIQUE)."""
+    """Позиции фрагментов."""
     session.execute(
         update(Chunk)
         .where(_scope(session, document_id, chunk_set_id))
@@ -91,7 +91,7 @@ def _normalize_text(text: str) -> str:
 
 
 def _set_embeddings(chunks: list[Chunk]) -> None:
-    """Посчитать и записать embedding для переданных фрагментов."""
+    """Эмбеддинги фрагментов."""
     if not chunks:
         return
     vectors = embed_texts([c.text for c in chunks])
@@ -231,7 +231,7 @@ def split_chunk(
     parts: list[tuple[str, Any]],
     chunk_set_id: int | None = None,
 ) -> list[Chunk]:
-    """Разбить один фрагмент на части. Первая часть остаётся в исходной записи"""
+    """Разделение фрагмента"""
     _require_processed(doc)
     if len(parts) < 2:
         raise AppError("Для разделения нужно минимум две части", 400, "split_too_few")

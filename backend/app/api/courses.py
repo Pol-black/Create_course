@@ -99,7 +99,7 @@ def add_section(course_id: int, body: NewSection, session: Session = Depends(get
 def search_sections_by_topic(
     course_id: int, body: TopicSearchIn, session: Session = Depends(get_db),
 ) -> dict:
-    """Найти фрагменты документов курса по теме"""
+    """Поиск фрагментов документов курса по теме"""
     hits = topic_section.search_chunks_by_topic(
         session, course_id, body.topic, body.document_ids,
     )
@@ -114,7 +114,7 @@ def generate_section_by_topic(
     background: BackgroundTasks,
     session: Session = Depends(get_db),
 ) -> dict:
-    """Создать раздел по теме из выбранных фрагментов"""
+    """Раздел по теме из выбранных фрагментов"""
     section = topic_section.start_topic_section(
         session,
         course_id,
@@ -148,7 +148,7 @@ def export_course(course_id: int, session: Session = Depends(get_db)) -> Respons
 def generate_course_from_documents(
     body: GenerateIn, background: BackgroundTasks, session: Session = Depends(get_db),
 ) -> dict:
-    """Создать курс из указанных документов."""
+    """Курс из указанных документов."""
     course = generation.start_course_generation(
         session,
         body.document_ids,
@@ -168,7 +168,7 @@ def generate_course(
     allow_duplicate: bool = Query(False, description="Создать ещё один курс с тем же набором"),
     session: Session = Depends(get_db),
 ) -> dict:
-    """Курс из одного документа (то же, что POST /courses/generate с одним документом)."""
+    """Курс из одного документа."""
     course = generation.start_course_generation(
         session,
         [document_id],
@@ -209,7 +209,7 @@ def restore(section_id: int, version_id: int, session: Session = Depends(get_db)
 
 @router.post("/sections/{section_id}/regenerate")
 def regenerate(section_id: int, body: RegenerateIn, session: Session = Depends(get_db)) -> dict:
-    """Заново написать выбранный раздел через LLM. Остальной курс не меняется."""
+    """Повторная генерация раздела."""
     generation.regenerate_section(session, section_id, body.hint)
     return _section(session, section_id)
 

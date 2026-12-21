@@ -1,5 +1,5 @@
 """
-Сервис LLM: отправляет запрос модели и превращает ответ в проверенный объект.
+Сервис LLM.
 """
 
 import json
@@ -30,7 +30,7 @@ FALLBACK_CODES = {"llm_model_not_found", "llm_rate_limit", "llm_unavailable", "l
 
 @dataclass
 class GenerationResult:
-    """Результат generate(): данные и то, что нужно записать в section_version."""
+    """Результат generate()."""
 
     data: BaseModel
     model: str
@@ -65,8 +65,7 @@ def is_daily_limit(exc: Exception) -> bool:
 
 
 def extract_json(text: str) -> Any:
-    """Достать JSON из ответа модели.
-    """
+    """JSON из ответа модели."""
     if not text or not text.strip():
         raise ValueError("пустой ответ")
     cleaned = re.sub(r"```(?:json)?", "", text, flags=re.IGNORECASE)
@@ -105,7 +104,7 @@ class LLMService:
         self.json_attempts = json_attempts or settings.llm_json_attempts
         self.json_mode = settings.llm_json_mode if json_mode is None else json_mode
         self.min_interval_s = settings.llm_min_interval_s if min_interval_s is None else min_interval_s
-        self._sleep = sleep  # в тестах подменяется, чтобы не ждать по-настоящему
+        self._sleep = sleep  # пауза
         self._client = client
 
     @property
@@ -125,12 +124,12 @@ class LLMService:
                 "max_retries": 0,
             }
             if settings.use_yandex and settings.yandex_cloud_folder.strip():
-                # Yandex определяет каталог по заголовку OpenAI-Project
+                # каталог Yandex
                 client_kwargs["project"] = settings.yandex_cloud_folder.strip()
             self._client = OpenAI(**client_kwargs)
         return self._client
 
-    # Один запрос к модели; если основная недоступна, пробуем запасную
+    # запрос к модели
     def complete(self, messages: list[dict[str, str]]) -> str:
         try:
             return self._complete_with(self.model, messages)
@@ -142,7 +141,7 @@ class LLMService:
                 self.model, exc.code, self.fallback_model,
             )
             answer = self._complete_with(self.fallback_model, messages)
-            self.model = self.fallback_model  # дальше работаем с рабочей моделью
+            self.model = self.fallback_model  # запасная модель
             return answer
 
     def _complete_with(self, model: str, messages: list[dict[str, str]]) -> str:
@@ -213,7 +212,7 @@ class LLMService:
         return choice.message.content or ""
 
     def _throttle(self) -> None:
-        """Выдержать паузу между запросами."""
+        """Пауза между запросами."""
         global _last_call
         if self.min_interval_s <= 0:
             return
@@ -224,7 +223,7 @@ class LLMService:
             _last_call = time.monotonic()
 
     def _create_with_retries(self, kwargs: dict[str, Any]) -> Any:
-        """Запрос к API. При 429 ждём столько, сколько просит сервис, и повторяем (до N раз)."""
+        """Запрос к API."""
         attempt = 0
         while True:
             self._throttle()

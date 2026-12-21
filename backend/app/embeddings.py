@@ -1,5 +1,5 @@
 """
-Эмбеддинги текста через fastembed. Векторы хранятся в chunk.embedding (pgvector).
+Эмбеддинги текста.
 """
 
 from __future__ import annotations

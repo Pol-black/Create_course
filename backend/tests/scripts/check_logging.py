@@ -25,7 +25,7 @@ def main() -> None:
         doc_id = doc.id # как еще можно получить
 
         try:
-            # Три записи: обычная, успешный этап и этап с ошибкой
+            # записи журнала
             write_log(doc_id, "upload", "Файл загружен")
 
             with log_stage(doc_id, "extract", "Извлечение текста"):
@@ -60,7 +60,7 @@ def main() -> None:
             print("Документ и журнал удалены. Проверка пройдена.")
 
         finally:
-            # Даже если проверка упала, тестовый документ не должен остаться в базе
+            # очистка тестового документа
             session.rollback()
             leftover = session.get(Document, doc_id)
             if leftover is not None:

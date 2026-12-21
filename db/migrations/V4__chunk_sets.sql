@@ -2,7 +2,7 @@
 CREATE TABLE chunk_set (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id BIGINT NOT NULL REFERENCES document(id) ON DELETE CASCADE,
-    method      TEXT   NOT NULL CHECK (method IN ('baseline', 'document_based')),
+    method      TEXT   NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -47,3 +47,35 @@ ALTER TABLE chunk
 
 CREATE INDEX idx_chunk_chunk_set ON chunk(chunk_set_id);
 CREATE INDEX idx_course_document_chunk_set ON course_document(chunk_set_id);
+
+-- Источники версии раздела хранятся в content.source_chunk_ids.
+UPDATE section_version sv
+SET content = jsonb_set(
+    sv.content,
+    '{source_chunk_ids}',
+    COALESCE(
+        (
+            SELECT jsonb_agg(l.chunk_id ORDER BY l.chunk_id)
+            FROM section_version_chunk l
+            WHERE l.section_version_id = sv.id
+        ),
+        '[]'::jsonb
+    )
+)
+WHERE (
+        jsonb_typeof(sv.content -> 'source_chunk_ids') IS DISTINCT FROM 'array'
+        OR jsonb_array_length(
+            CASE
+                WHEN jsonb_typeof(sv.content -> 'source_chunk_ids') = 'array'
+                THEN sv.content -> 'source_chunk_ids'
+                ELSE '[]'::jsonb
+            END
+        ) = 0
+    )
+  AND EXISTS (
+      SELECT 1
+      FROM section_version_chunk l
+      WHERE l.section_version_id = sv.id
+  );
+
+DROP TABLE section_version_chunk;

@@ -1,6 +1,5 @@
 """
-Поиск фрагментов курса по теме пользователя (эмбеддинги + cosine)
-и создание раздела по выбранным chunk (generate-by-topic).
+Раздел по теме.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ def resolve_course_doc_ids(
     course_id: int,
     document_ids: list[int] | None,
 ) -> list[int]:
-    """Документы курса; если переданы id — только их пересечение с курсом."""
+    """Документы курса."""
     course_ids = service.course_document_ids(session, course_id)
     if not course_ids:
         raise AppError("У курса нет документов", 422, "no_documents")
@@ -66,7 +65,7 @@ def resolve_course_doc_ids(
             400,
             "bad_document_ids",
         )
-    # сохранить порядок курса
+    # порядок курса
     return [i for i in course_ids if i in set(wanted)]
 
 
@@ -149,7 +148,7 @@ def _validate_chunk_ids(session: Session, course_id: int, chunk_ids: list[int]) 
             400,
             "bad_chunk_ids",
         )
-    # порядок как у пользователя (релевантность с шага поиска)
+    # порядок фрагментов
     return ids
 
 
@@ -160,7 +159,7 @@ def start_topic_section(
     chunk_ids: list[int],
     after_section_id: int | None = None,
 ) -> Section:
-    """Создать раздел GENERATING с placeholder-версией. Генерацию запускает API в фоне."""
+    """Раздел GENERATING с placeholder-версией."""
     topic = (topic or "").strip()
     if not topic:
         raise AppError("Укажите тему раздела", 400, "empty_topic")
@@ -180,7 +179,7 @@ def start_topic_section(
         if after.course_id != course_id:
             raise AppError("Раздел не принадлежит этому курсу", 400, "bad_section")
         insert_at = after.position + 1
-        # Двухшаговый сдвиг: иначе UNIQUE (course_id, position) при position+1
+        # сдвиг позиций
         session.execute(
             update(Section)
             .where(Section.course_id == course_id, Section.position >= insert_at)
@@ -210,7 +209,7 @@ def start_topic_section(
 
     placeholder = C.empty_content(title)
     placeholder["source_chunk_ids"] = chunk_ids
-    # PLACEHOLDER ("outline"), чтобы write_section заполнил эту же версию
+    # placeholder-версия
     service.add_version(
         session, section, placeholder, Author.AI,
         prompt_name=generation.PLACEHOLDER, user_hint=topic,
@@ -228,7 +227,7 @@ def start_topic_section(
 
 
 def run_topic_section_generation(section_id: int, chunk_ids: list[int], topic: str) -> None:
-    """Фон: write_section по выбранным фрагментам."""
+    """Фоновая генерация раздела по теме."""
     topic = (topic or "").strip()
     try:
         with SessionLocal() as session:

@@ -1,8 +1,5 @@
 """
-Деление текста на фрагменты по структуре документа: заголовки и разделы.
-Раздел длиннее SOFT_MAX_WORDS делится по абзацам.
-
-Алгоритм перенесён из эксперимента chunking_experiment, стратегия document_based.
+Деление текста на фрагменты по структуре документа.
 """
 
 from __future__ import annotations
@@ -67,7 +64,7 @@ def _line_to_para(line: str) -> Para:
 
 
 def text_to_paragraphs(text: str) -> list[Para]:
-    """Абзацы из сохранённого текста документа, если очищенные абзацы не сохранены."""
+    """Абзацы из сохранённого текста документа."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         return []

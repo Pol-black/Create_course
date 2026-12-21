@@ -1,6 +1,5 @@
 """
-Защита от выдуманных сведений: проверка, что числа и латинские термины из текста раздела
-есть в исходных фрагментах. 
+Проверка раздела по исходным фрагментам.
 """
 
 import re
@@ -35,7 +34,7 @@ def _norm_number(value: str) -> str:
 
 
 def find_unsupported(content: dict[str, Any], source_text: str) -> list[str]:
-    """Числа и латинские слова из раздела, которых нет в источнике (в порядке появления)."""
+    """Числа и латинские слова вне источника."""
     source_lower = source_text.lower()
     source_numbers = {_norm_number(n) for n in NUMBER.findall(source_text)}
     seen: set[str] = set()
@@ -58,7 +57,7 @@ def find_unsupported(content: dict[str, Any], source_text: str) -> list[str]:
 
 
 def find_unknown_files(content: dict[str, Any], known_files: list[str]) -> list[str]:
-    """Ссылки вида «(источник: имя файла)» в тексте, где такого файла среди документов курса нет"""
+    """Ссылки на неизвестные файлы"""
     known = [n.lower() for n in known_files]
     bad: list[str] = []
     for text in _raw_texts(content):
@@ -71,7 +70,7 @@ def find_unknown_files(content: dict[str, Any], known_files: list[str]) -> list[
 def check_section(
     content: dict[str, Any], source_text: str, allowed_chunk_ids: set[int], known_files: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Результат проверки раздела: записывается в section_version.check_result."""
+    """Результат проверки раздела."""
     unknown = [c for c in content.get("source_chunk_ids", []) if c not in allowed_chunk_ids]
     unsupported = find_unsupported(content, source_text)
     result = {"ok": not unknown and not unsupported, "unknown_chunk_ids": unknown, "unsupported": unsupported}

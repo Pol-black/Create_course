@@ -1,5 +1,5 @@
 """
-Тексты промптов лежат в backend/prompts/<имя>.system.txt и <имя>.user.txt.
+Тексты промптов.
 """
 
 from pathlib import Path
@@ -12,7 +12,7 @@ PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 
 def load_prompt(name: str, **variables: object) -> tuple[str, str]:
-    """Вернуть (system, user) для промпта с подставленными переменными."""
+    """Промпт с подставленными переменными."""
     parts = []
     for kind in ("system", "user"):
         path = PROMPTS_DIR / f"{name}.{kind}.txt"

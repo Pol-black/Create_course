@@ -62,7 +62,7 @@ def write_log(
 
 @contextmanager
 def log_stage(document_id: int, stage: str, title: str) -> Iterator[None]:
-    """Замерка время этапа и запись в журнал результат: готово или ошибка."""
+    """Время этапа и запись в журнал."""
     start = time.perf_counter()
     try:
         yield

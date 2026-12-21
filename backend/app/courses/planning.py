@@ -1,6 +1,5 @@
 """
-Подготовка данных для LLM и разбор её ответа. Без базы данных и без обращений к модели,
-поэтому всё здесь проверяется обычными тестами.
+Данные для LLM и разбор её ответа.
 """
 
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ class SourceChunk:
     page_from: int | None
     page_to: int | None
     text: str
-    document_name: str | None = None  # заполняется, только если курс строится из нескольких документов
+    document_name: str | None = None  # имя документа
 
 
 def pages_text(ranges: list[tuple[int | None, int | None]]) -> str:
@@ -45,7 +44,7 @@ def pages_label(c: SourceChunk) -> str:
 
 
 def format_chunks(chunks: list[SourceChunk], max_chars: int) -> tuple[str, list[int]]:
-    """Текст фрагментов для промпта раздела. Возвращает текст и номера фрагментов, которые в него вошли."""
+    """Текст фрагментов для промпта раздела."""
     parts: list[str] = []
     used: list[int] = []
     left = max_chars
@@ -66,7 +65,7 @@ def format_chunks(chunks: list[SourceChunk], max_chars: int) -> tuple[str, list[
     return "\n\n".join(parts), used
 
 
-MIN_EXCERPT = 80  # меньше этого начало фрагмента в обзоре не сокращаем
+MIN_EXCERPT = 80  # минимальная длина начала фрагмента
 
 
 def _head(c: SourceChunk) -> str:
@@ -75,7 +74,7 @@ def _head(c: SourceChunk) -> str:
 
 
 def overview_groups(chunks: list[SourceChunk], max_chars: int) -> list[list[SourceChunk]]:
-    """Как показать документы модели при составлении плана."""
+    """Группы фрагментов для плана."""
     groups = [[c] for c in chunks]
 
     def needed() -> int:
@@ -106,13 +105,13 @@ def overview_groups(chunks: list[SourceChunk], max_chars: int) -> list[list[Sour
                 step.append(groups[i])
                 i += 1
         if not changed:
-            break  # дальше объединять нечего: в каждом документе осталась одна группа
+            break  # одна группа в каждом документе
         groups = step
     return groups
 
 
 def outline_overview(chunks: list[SourceChunk], max_chars: int) -> str:
-    """Обзор документов для плана курса: «[номер] файл / заголовок: начало текста»."""
+    """Обзор документов для плана курса."""
     if not chunks:
         return ""
     groups = overview_groups(chunks, max_chars)
@@ -129,7 +128,7 @@ def outline_overview(chunks: list[SourceChunk], max_chars: int) -> str:
 
 
 def expand_groups(outline: CourseOutline, groups: list[list[SourceChunk]]) -> CourseOutline:
-    """Номер, под которым в обзоре шла группа, заменить на все фрагменты группы."""
+    """Фрагменты групп в плане."""
     by_first = {g[0].id: [c.id for c in g] for g in groups if len(g) > 1}
     if not by_first:
         return outline
@@ -143,7 +142,7 @@ def expand_groups(outline: CourseOutline, groups: list[list[SourceChunk]]) -> Co
 
 
 def clean_outline(outline: CourseOutline, valid_ids: set[int]) -> CourseOutline:
-    """Оставить в плане только существующие фрагменты и убрать разделы без источников."""
+    """Существующие фрагменты плана."""
     sections = []
     for s in outline.sections:
         ids = [i for i in dict.fromkeys(s.chunk_ids) if i in valid_ids]

@@ -24,7 +24,7 @@ function extensionOf(file) {
   return dot === -1 ? '' : file.name.slice(dot).toLowerCase()
 }
 
-// Можно выбрать сразу несколько файлов: они загружаются по одному, ошибка одного не останавливает остальные
+// загрузка нескольких файлов
 async function send(fileList) {
   const files = Array.from(fileList || [])
   if (!files.length) return

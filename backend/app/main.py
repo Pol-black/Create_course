@@ -28,7 +28,7 @@ def _warmup_embeddings() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Документы, которые обрабатывались в момент перезапуска, больше не обрабатываются
+    # прерванные обработки
     try:
         from app.courses.generation import recover_interrupted_courses
         from app.processing import recover_interrupted
@@ -38,7 +38,7 @@ async def lifespan(_app: FastAPI):
             logger.warning("Прерванных обработок: %d, помечены ошибкой", stuck)
     except Exception:
         logger.exception("Не удалось проверить прерванные обработки")
-    # В фоне: иначе первый «Раздел по теме» / правка чанка ждёт загрузку MiniLM
+    # загрузка модели эмбеддингов
     threading.Thread(target=_warmup_embeddings, name="embed-warmup", daemon=True).start()
     yield
 

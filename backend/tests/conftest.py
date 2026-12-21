@@ -1,6 +1,6 @@
 import os
 
-# Настройки нужны до импорта app: Settings читает их при создании.
+# настройки тестов
 os.environ.setdefault("POSTGRES_DB", "test")
 os.environ.setdefault("POSTGRES_USER", "test")
 os.environ.setdefault("POSTGRES_PASSWORD", "test")

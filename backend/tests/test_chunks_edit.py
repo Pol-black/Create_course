@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(not _db_ready(), reason="нет доступно
 
 @pytest.fixture(autouse=True)
 def _fast_embeddings(monkeypatch):
-    """Не тянуть fastembed в API-тестах правок фрагментов."""
+    """Заглушка эмбеддингов."""
     dims = 384
 
     def fake(texts):

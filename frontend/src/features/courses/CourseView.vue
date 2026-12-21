@@ -52,7 +52,7 @@ async function load(selectId = selectedId.value) {
   selectedId.value = exists ? selectId : data.sections[0]?.id ?? null
 }
 
-// Пока курс создаётся моделью, обновляем страницу: разделы появляются и заполняются по очереди
+// обновление курса во время создания
 let timer = null
 async function poll() {
   try {

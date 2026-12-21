@@ -28,7 +28,7 @@ def test_cluster_orthogonal_separate():
 
 
 def test_cluster_transitive():
-    # A~B и B~C при пороге 0.5 → один кластер (union-find)
+    # один кластер
     a = [1.0, 0.0]
     b = [0.8, 0.6]  # cosine(a,b)=0.8
     c = [0.6, 0.8]  # cosine(b,c)=0.96, cosine(a,c)=0.6
