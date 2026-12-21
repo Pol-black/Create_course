@@ -19,12 +19,17 @@ def _as_list(vec) -> list[float] | None:
     return [float(x) for x in vec]
 
 
-def ensure_embeddings(session: Session, document_ids: list[int]) -> dict[int, list[float]]:
+def ensure_embeddings(
+    session: Session, document_ids: list[int], chunk_ids: list[int] | None = None
+) -> dict[int, list[float]]:
     """id -> вектор. Отсутствующие эмбеддинги досчитываются и пишутся в БД."""
+    condition = Chunk.document_id.in_(document_ids)
+    if chunk_ids is not None:
+        condition = Chunk.id.in_(chunk_ids)
     rows = list(
         session.scalars(
             select(Chunk)
-            .where(Chunk.document_id.in_(document_ids))
+            .where(condition)
             .order_by(Chunk.document_id, Chunk.position)
         )
     )
@@ -89,11 +94,13 @@ def cluster_sources(
     document_ids: list[int],
     chunks: list[SourceChunk],
     threshold: float | None = None,
+    course_id: int | None = None,
 ) -> list[list[SourceChunk]]:
     """Кластеры SourceChunk: представитель = первый в каждом списке."""
     if not chunks:
         return []
-    vectors = ensure_embeddings(session, document_ids)
+    chunk_ids = [c.id for c in chunks] if course_id is not None else None
+    vectors = ensure_embeddings(session, document_ids, chunk_ids)
     by_id = {c.id: c for c in chunks}
     items = [(c.id, vectors[c.id]) for c in chunks if c.id in vectors]
     alone = [c for c in chunks if c.id not in vectors]

@@ -32,6 +32,10 @@ class GenerateIn(BaseModel):
     )
     replace: bool = False
     allow_duplicate: bool = False
+    chunk_set_ids: list[int] | None = Field(
+        default=None,
+        description="Наборы фрагментов выбранных документов, созданные на шаге метода",
+    )
 
 
 class RegenerateIn(BaseModel):
@@ -75,7 +79,7 @@ def edit_course(course_id: int, body: CoursePatch, session: Session = Depends(ge
 
 @router.delete("/courses/{course_id}", status_code=204)
 def delete_course(course_id: int, session: Session = Depends(get_db)) -> None:
-    session.delete(service.get_course(session, course_id))
+    service.delete_course_with_sets(session, service.get_course(session, course_id))
     session.commit()
 
 
@@ -150,6 +154,7 @@ def generate_course_from_documents(
         body.document_ids,
         replace=body.replace,
         allow_duplicate=body.allow_duplicate,
+        chunk_set_ids=body.chunk_set_ids,
     )
     background.add_task(generation.run_course_generation, course.id)
     return service.course_view(session, course)

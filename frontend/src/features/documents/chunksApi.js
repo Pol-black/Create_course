@@ -1,18 +1,24 @@
 import { jsonRequest, request } from '../../shared/api.js'
 
-export const getChunks = (docId) => request(`/documents/${docId}/chunks`)
+function base(docId, chunkSetId) {
+  return chunkSetId
+    ? `/documents/chunk-sets/${chunkSetId}/chunks`
+    : `/documents/${docId}/chunks`
+}
 
-export const createChunk = (docId, { text, heading, position } = {}) =>
-  request(`/documents/${docId}/chunks`, jsonRequest('POST', { text, heading, position }))
+export const getChunks = (docId, chunkSetId) => request(base(docId, chunkSetId))
 
-export const updateChunk = (docId, chunkId, data) =>
-  request(`/documents/${docId}/chunks/${chunkId}`, jsonRequest('PATCH', data))
+export const createChunk = (docId, { text, heading, position } = {}, chunkSetId) =>
+  request(base(docId, chunkSetId), jsonRequest('POST', { text, heading, position }))
 
-export const deleteChunk = (docId, chunkId) =>
-  request(`/documents/${docId}/chunks/${chunkId}`, { method: 'DELETE' })
+export const updateChunk = (docId, chunkId, data, chunkSetId) =>
+  request(`${base(docId, chunkSetId)}/${chunkId}`, jsonRequest('PATCH', data))
 
-export const mergeChunks = (docId, chunkIds) =>
-  request(`/documents/${docId}/chunks/merge`, jsonRequest('POST', { chunk_ids: chunkIds }))
+export const deleteChunk = (docId, chunkId, chunkSetId) =>
+  request(`${base(docId, chunkSetId)}/${chunkId}`, { method: 'DELETE' })
 
-export const splitChunk = (docId, chunkId, parts) =>
-  request(`/documents/${docId}/chunks/${chunkId}/split`, jsonRequest('POST', { parts }))
+export const mergeChunks = (docId, chunkIds, chunkSetId) =>
+  request(`${base(docId, chunkSetId)}/merge`, jsonRequest('POST', { chunk_ids: chunkIds }))
+
+export const splitChunk = (docId, chunkId, parts, chunkSetId) =>
+  request(`${base(docId, chunkSetId)}/${chunkId}/split`, jsonRequest('POST', { parts }))

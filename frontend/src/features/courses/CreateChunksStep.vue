@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import ChunkEditor from '../documents/ChunkEditor.vue'
-import { generateCourseFrom } from '../../shared/api.js'
+import { generateCourseFrom, request } from '../../shared/api.js'
 import { MAX_DOCUMENTS_PER_COURSE } from '../../shared/constants.js'
 import { useDocumentsStore } from '../../stores/documents.js'
 import { refreshAll } from '../../stores/refreshAll.js'
@@ -29,6 +29,55 @@ const docIds = computed(() =>
 
 const method = computed(() => query.value.get('method') || 'baseline')
 
+const setIds = computed(() =>
+  (query.value.get('sets') || '')
+    .split(',')
+    .map((id) => Number(id))
+    .filter((id) => Number.isInteger(id) && id > 0),
+)
+
+const setsByDoc = ref(new Map())
+const setsError = ref('')
+
+async function loadSetOwners() {
+  setsError.value = ''
+  const owners = new Map()
+  if (!setIds.value.length || setIds.value.length !== docIds.value.length) {
+    setsByDoc.value = owners
+    return
+  }
+  try {
+    const infos = await Promise.all(
+      setIds.value.map((id) => request(`/documents/chunk-sets/${id}`)),
+    )
+    for (const info of infos) {
+      if (!docIds.value.includes(info.document_id) || owners.has(info.document_id)) {
+        setsError.value = 'Наборы фрагментов не соответствуют выбранным документам. Вернитесь к выбору метода.'
+        setsByDoc.value = new Map()
+        return
+      }
+      if (info.method !== method.value) {
+        setsError.value = 'Наборы фрагментов созданы другим методом. Вернитесь к выбору метода.'
+        setsByDoc.value = new Map()
+        return
+      }
+      owners.set(info.document_id, info.id)
+    }
+    setsByDoc.value = owners
+  } catch (e) {
+    setsError.value = e.message
+    setsByDoc.value = new Map()
+  }
+}
+
+watch([setIds, docIds, method], loadSetOwners, { immediate: true })
+
+const currentSetId = computed(() => setsByDoc.value.get(currentDocId.value) || null)
+
+const stateQuery = computed(
+  () => `docs=${docIds.value.join(',')}&method=${method.value}&sets=${setIds.value.join(',')}`,
+)
+
 const currentDocId = computed(() => {
   const match = /^#\/create\/chunks\/(\d+)/.exec(props.hash)
   return match ? Number(match[1]) : null
@@ -41,19 +90,22 @@ const selectedDocs = computed(() =>
 )
 
 watch(
-  docIds,
-  (ids) => {
+  [docIds, setIds],
+  ([ids, sets]) => {
     if (!ids.length) location.hash = '#/create'
+    else if (sets.length !== ids.length) {
+      location.hash = `#/create/method?docs=${ids.join(',')}&method=${method.value}`
+    }
   },
   { immediate: true },
 )
 
 function openDoc(id) {
-  location.hash = `#/create/chunks/${id}?docs=${docIds.value.join(',')}&method=${method.value}`
+  location.hash = `#/create/chunks/${id}?${stateQuery.value}`
 }
 
 function backToMethod() {
-  location.hash = `#/create/method?docs=${docIds.value.join(',')}`
+  location.hash = `#/create/method?${stateQuery.value}`
 }
 
 function cancel() {
@@ -76,7 +128,11 @@ async function submit(flags = {}) {
       error.value = `В один курс можно взять не больше ${MAX_DOCUMENTS_PER_COURSE} документов.`
       return
     }
-    const course = await generateCourseFrom(ids, flags)
+    if (ids.length !== docIds.value.length) {
+      error.value = 'Часть выбранных документов больше недоступна. Вернитесь к выбору документов.'
+      return
+    }
+    const course = await generateCourseFrom(ids, { ...flags, chunkSetIds: setIds.value })
     await refreshAll()
     location.hash = `#/courses/${course.id}`
   } catch (e) {
@@ -95,6 +151,7 @@ async function submit(flags = {}) {
 <template>
   <div>
     <div v-if="error" class="alert error">{{ error }}</div>
+    <div v-if="setsError" class="alert error">{{ setsError }}</div>
 
     <div v-if="conflictOpen" class="alert">
       <strong>Курс из этих документов уже есть.</strong>
@@ -126,8 +183,9 @@ async function submit(flags = {}) {
       </aside>
 
       <ChunkEditor
-        v-if="currentDocId"
+        v-if="currentDocId && currentSetId"
         :doc-id="currentDocId"
+        :chunk-set-id="currentSetId"
         @back="backToMethod"
       />
     </div>
@@ -135,7 +193,7 @@ async function submit(flags = {}) {
     <div class="row end" style="margin-top: 1rem">
       <button type="button" :disabled="busy" @click="backToMethod">Назад к методу</button>
       <button type="button" :disabled="busy" @click="cancel">Отмена</button>
-      <button class="primary" type="button" :disabled="busy || !docIds.length" @click="submit()">
+      <button class="primary" type="button" :disabled="busy || !docIds.length || !!setsError || setsByDoc.size !== docIds.length" @click="submit()">
         {{ busy ? 'Создаём…' : 'Создать курс' }}
       </button>
     </div>

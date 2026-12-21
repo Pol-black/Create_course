@@ -16,6 +16,7 @@ from app.courses import generation, service
 from app.courses.similarity import ensure_embeddings
 from app.db import SessionLocal
 from app.embeddings import cosine, embed_text, require_ready
+from app.files.chunk_sets import course_chunk_ids, course_chunks
 from app.errors import AppError
 from app.journal.processing_log import Stage, log_stage, write_log
 from app.llm.errors import LLMError
@@ -92,7 +93,8 @@ def search_chunks_by_topic(
     _require_searchable(course)
     doc_ids = resolve_course_doc_ids(session, course_id, document_ids)
 
-    vectors = ensure_embeddings(session, doc_ids)
+    course_rows = course_chunks(session, course_id, doc_ids)
+    vectors = ensure_embeddings(session, doc_ids, [c.id for c in course_rows])
     if not vectors:
         return []
 
@@ -100,13 +102,7 @@ def search_chunks_by_topic(
     min_score = settings.topic_search_min_score
     top_k = settings.topic_search_top_k
 
-    rows = list(
-        session.scalars(
-            select(Chunk)
-            .where(Chunk.document_id.in_(doc_ids), Chunk.id.in_(vectors.keys()))
-            .order_by(Chunk.document_id, Chunk.position)
-        )
-    )
+    rows = [chunk for chunk in course_rows if chunk.id in vectors]
     names = dict(
         session.execute(select(Document.id, Document.file_name).where(Document.id.in_(doc_ids))).all()
     )
@@ -144,11 +140,8 @@ def _validate_chunk_ids(session: Session, course_id: int, chunk_ids: list[int]) 
     doc_ids = service.course_document_ids(session, course_id)
     if not doc_ids:
         raise AppError("У курса нет документов", 422, "no_documents")
-    valid = list(
-        session.scalars(
-            select(Chunk.id).where(Chunk.id.in_(ids), Chunk.document_id.in_(doc_ids))
-        )
-    )
+    allowed = course_chunk_ids(session, course_id)
+    valid = [i for i in ids if i in allowed]
     missing = [i for i in ids if i not in set(valid)]
     if missing:
         raise AppError(
@@ -249,7 +242,7 @@ def run_topic_section_generation(section_id: int, chunk_ids: list[int], topic: s
                 session.commit()
                 return
 
-            by_id = {c.id: c for c in generation.load_sources(session, doc_ids)}
+            by_id = {c.id: c for c in generation.load_sources(session, doc_ids, course.id)}
             chunks = [by_id[i] for i in chunk_ids if i in by_id]
             if not chunks:
                 section.status = SectionStatus.FAILED

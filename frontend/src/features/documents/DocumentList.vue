@@ -27,7 +27,7 @@ const filteredDocs = computed(() => filterByFileName(docs.documents, searchQuery
 const paged = computed(() => pageItems(filteredDocs.value, page.value))
 
 const processedDocs = computed(() =>
-  docs.documents.filter((d) => d.status === 'PROCESSED' && d.chunks_count),
+  docs.documents.filter((d) => d.status === 'PROCESSED'),
 )
 
 const selectedIds = computed(() =>
@@ -94,7 +94,7 @@ function goToMethod() {
 }
 
 function isSelectable(doc) {
-  return doc.status === 'PROCESSED' && !!doc.chunks_count
+  return doc.status === 'PROCESSED'
 }
 
 function toggle(doc) {
@@ -237,7 +237,7 @@ async function submit(flags = {}) {
         Снимите лишние: в курс нельзя взять больше {{ MAX_DOCUMENTS_PER_COURSE }} файлов.
       </p>
       <p v-if="createMode && !processedDocs.length" class="hint">
-        Нет обработанных документов с фрагментами. Сначала нажмите «Обработать».
+        Нет обработанных документов. Сначала нажмите «Обработать».
       </p>
 
       <p v-if="!createMode && pending.length > 1">
@@ -258,7 +258,6 @@ async function submit(flags = {}) {
               <th>Размер</th>
               <th>Статус</th>
               <th>Символов</th>
-              <th>Фрагментов</th>
               <th>Курсы</th>
               <th>Когда</th>
               <th></th>
@@ -288,7 +287,6 @@ async function submit(flags = {}) {
               <td>{{ sizeKb(doc.file_size) }}</td>
               <td><span class="status" :class="doc.status">{{ STATUS_LABELS[doc.status] }}</span></td>
               <td>{{ doc.text_length || '—' }}</td>
-              <td>{{ doc.chunks_count || '—' }}</td>
               <td>
                 <a
                   v-if="doc.courses_count"

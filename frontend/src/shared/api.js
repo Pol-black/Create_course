@@ -112,15 +112,18 @@ export const generateCourse = async (documentId, { replace = false, allowDuplica
 export const generateCourseFrom = async (documentIds, options = {}) => {
   const replace = typeof options === 'boolean' ? options : Boolean(options.replace)
   const allowDuplicate = typeof options === 'boolean' ? false : Boolean(options.allowDuplicate)
+  const chunkSetIds = typeof options === 'boolean' ? null : options.chunkSetIds
+  const body = {
+    document_ids: documentIds,
+    replace,
+    allow_duplicate: allowDuplicate,
+  }
+  if (chunkSetIds && chunkSetIds.length) body.chunk_set_ids = chunkSetIds
   return handle(
     await fetch(`${BASE}/courses/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        document_ids: documentIds,
-        replace,
-        allow_duplicate: allowDuplicate,
-      }),
+      body: JSON.stringify(body),
     }),
   )
 }

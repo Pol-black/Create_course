@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.courses import content as C
 from app.courses.planning import pages_text
 from app.errors import AppError
+from app.files.chunk_sets import course_chunk_ids, delete_unused_sets_of_courses
 from app.models import (
     Author,
     Chunk,
@@ -103,10 +104,24 @@ def course_document_ids(session: Session, course_id: int) -> list[int]:
     ))
 
 
-def link_documents(session: Session, course_id: int, document_ids: list[int]) -> None:
+def link_documents(
+    session: Session,
+    course_id: int,
+    document_ids: list[int],
+    chunk_set_ids: dict[int, int] | None = None,
+) -> None:
+    chunk_set_ids = chunk_set_ids or {}
     session.execute(
         course_document.insert(),
-        [{"course_id": course_id, "document_id": d, "position": i} for i, d in enumerate(document_ids)],
+        [
+            {
+                "course_id": course_id,
+                "document_id": d,
+                "position": i,
+                "chunk_set_id": chunk_set_ids.get(d),
+            }
+            for i, d in enumerate(document_ids)
+        ],
     )
 
 
@@ -136,8 +151,28 @@ def delete_courses_only_of(session: Session, document_id: int) -> int:
     )
     courses = list(session.scalars(select(Course).where(Course.id.in_(mine))))
     for course in courses:
-        session.delete(course)
+        delete_course_with_sets(session, course)
     return len(courses)
+
+
+def course_linked_set_ids(session: Session, course_id: int) -> list[int]:
+    return [
+        set_id
+        for set_id in session.scalars(
+            select(course_document.c.chunk_set_id).where(
+                course_document.c.course_id == course_id,
+                course_document.c.chunk_set_id.is_not(None),
+            )
+        )
+    ]
+
+
+def delete_course_with_sets(session: Session, course: Course) -> None:
+    """Удалить курс и наборы фрагментов, которые больше не использует ни один курс."""
+    set_ids = course_linked_set_ids(session, course.id)
+    session.delete(course)
+    session.flush()
+    delete_unused_sets_of_courses(session, set_ids)
 
 
 def course_view(session: Session, course: Course) -> dict[str, Any]:
@@ -239,9 +274,8 @@ def add_version(
     course = session.get(Course, section.course_id)
     wanted = list(dict.fromkeys(content.get("source_chunk_ids") or []))
     if wanted:
-        valid = session.scalars(
-            select(Chunk.id).where(Chunk.document_id.in_(course_document_ids(session, course.id)), Chunk.id.in_(wanted))
-        ).all()
+        allowed = course_chunk_ids(session, course.id)
+        valid = [c for c in wanted if c in allowed]
         if valid:
             session.execute(section_version_chunk.insert(), [{"section_version_id": version.id, "chunk_id": c} for c in valid])
 

@@ -105,6 +105,7 @@ course_document = Table(
     Column("course_id", BigInteger, ForeignKey("course.id", ondelete="CASCADE"), primary_key=True),
     Column("document_id", BigInteger, ForeignKey("document.id", ondelete="CASCADE"), primary_key=True),
     Column("position", Integer, nullable=False),
+    Column("chunk_set_id", BigInteger, ForeignKey("chunk_set.id", ondelete="SET NULL")),
 )
 
 
@@ -121,6 +122,7 @@ class Document(Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     check_enabled: Mapped[bool] = mapped_column(nullable=False)
     extracted_text: Mapped[str | None] = mapped_column(Text)
+    paragraphs: Mapped[list[Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -144,6 +146,18 @@ class Document(Base):
     )
 
 
+# Набор фрагментов документа, полученный одним методом нарезки
+class ChunkSet(Base):
+    __tablename__ = "chunk_set"
+
+    id: Mapped[int] = id_column()
+    document_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("document.id", ondelete="CASCADE"), nullable=False
+    )
+    method: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+
+
 # Фрагмент текста документа
 class Chunk(Base):
     __tablename__ = "chunk"
@@ -151,6 +165,9 @@ class Chunk(Base):
     id: Mapped[int] = id_column()
     document_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("document.id", ondelete="CASCADE"), nullable=False
+    )
+    chunk_set_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("chunk_set.id", ondelete="CASCADE")
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     heading: Mapped[str | None] = mapped_column(Text)

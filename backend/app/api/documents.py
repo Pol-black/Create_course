@@ -11,6 +11,12 @@ from app.db import get_db
 from app.errors import AppError
 from app.files import save_upload
 from app.files.chunking import count_words
+from app.files.chunk_sets import (
+    create_chunk_sets,
+    document_chunk_filter,
+    get_chunk_set,
+    set_is_used_by_course,
+)
 from app.files.chunks_edit import (
     KEEP_HEADING,
     create_chunk,
@@ -22,7 +28,7 @@ from app.files.chunks_edit import (
 )
 from app.files.storage import delete_file
 from app.journal.processing_log import Stage, write_log
-from app.models import Chunk, Document, DocumentStatus, ProcessingLog, course_document
+from app.models import Chunk, ChunkSet, Document, DocumentStatus, ProcessingLog, course_document
 from app.processing import process_document
 
 logger = logging.getLogger("app.documents")
@@ -103,6 +109,11 @@ class ChunkSplitIn(BaseModel):
     parts: list[ChunkSplitPart] = Field(..., min_length=2)
 
 
+class ChunkSetCreateIn(BaseModel):
+    document_ids: list[int] = Field(..., min_length=1)
+    method: str
+
+
 class LogOut(BaseModel):
     id: int
     stage: str
@@ -120,7 +131,9 @@ def get_document_or_404(doc_id: int, session: Session) -> Document:
 
 
 def chunks_count_of(session: Session, doc_id: int) -> int:
-    return session.scalar(select(func.count()).select_from(Chunk).where(Chunk.document_id == doc_id)) or 0
+    return session.scalar(
+        select(func.count()).select_from(Chunk).where(document_chunk_filter(session, doc_id))
+    ) or 0
 
 
 def courses_count_of(session: Session, doc_id: int) -> int:
@@ -216,13 +229,7 @@ def list_documents(
     chunk_counts: dict[int, int] = {}
     course_counts: dict[int, int] = {}
     if doc_ids:
-        chunk_counts = dict(
-            session.execute(
-                select(Chunk.document_id, func.count())
-                .where(Chunk.document_id.in_(doc_ids))
-                .group_by(Chunk.document_id)
-            ).all()
-        )
+        chunk_counts = {doc_id: chunks_count_of(session, doc_id) for doc_id in doc_ids}
         course_counts = dict(
             session.execute(
                 select(course_document.c.document_id, func.count())
@@ -255,11 +262,147 @@ def get_document_text(doc_id: int, session: Session = Depends(get_db)) -> Docume
     return DocumentTextOut(id=doc.id, text=text, text_length=len(text))
 
 
+# Наборы фрагментов для создания курса
+
+@router.post("/chunk-sets", status_code=201)
+def create_document_chunk_sets(body: ChunkSetCreateIn, session: Session = Depends(get_db)) -> dict:
+    """Создать новый набор фрагментов выбранного метода для каждого документа."""
+    sets = create_chunk_sets(session, body.document_ids, body.method)
+    return {"method": body.method, "sets": sets}
+
+
+def _editable_set(session: Session, chunk_set_id: int) -> ChunkSet:
+    chunk_set = get_chunk_set(session, chunk_set_id)
+    if set_is_used_by_course(session, chunk_set_id):
+        raise AppError(
+            "Этот набор фрагментов уже используется курсом. Его нельзя изменить при создании другого курса",
+            409,
+            "chunk_set_in_use",
+        )
+    return chunk_set
+
+
+@router.get("/chunk-sets/{chunk_set_id}")
+def get_chunk_set_info(chunk_set_id: int, session: Session = Depends(get_db)) -> dict:
+    chunk_set = get_chunk_set(session, chunk_set_id)
+    chunks = session.scalars(
+        select(Chunk).where(Chunk.chunk_set_id == chunk_set.id).order_by(Chunk.position)
+    ).all()
+    return {
+        "id": chunk_set.id,
+        "document_id": chunk_set.document_id,
+        "method": chunk_set.method,
+        "used_by_course": set_is_used_by_course(session, chunk_set.id),
+        "chunks": [chunk_out(c).model_dump() for c in chunks],
+    }
+
+
+@router.get("/chunk-sets/{chunk_set_id}/chunks", response_model=list[ChunkOut])
+def get_chunk_set_chunks(chunk_set_id: int, session: Session = Depends(get_db)) -> list[ChunkOut]:
+    chunk_set = get_chunk_set(session, chunk_set_id)
+    chunks = session.scalars(
+        select(Chunk).where(Chunk.chunk_set_id == chunk_set.id).order_by(Chunk.position)
+    ).all()
+    return [chunk_out(c) for c in chunks]
+
+
+@router.post("/chunk-sets/{chunk_set_id}/chunks", response_model=ChunkOut, status_code=201)
+def create_chunk_set_chunk(
+    chunk_set_id: int,
+    body: ChunkCreate,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    chunk_set = _editable_set(session, chunk_set_id)
+    doc = get_document_or_404(chunk_set.document_id, session)
+    chunk = create_chunk(
+        session, doc, body.text, heading=body.heading, position=body.position, chunk_set_id=chunk_set.id
+    )
+    session.commit()
+    background.add_task(refresh_chunk_embeddings, [chunk.id])
+    write_log(doc.id, Stage.CHUNK_EDIT, f"Набор {chunk_set.id}: создан фрагмент #{chunk.position + 1} (id={chunk.id})")
+    return chunk_out(chunk)
+
+
+@router.post("/chunk-sets/{chunk_set_id}/chunks/merge", response_model=ChunkOut)
+def merge_chunk_set_chunks(
+    chunk_set_id: int,
+    body: ChunkMergeIn,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    chunk_set = _editable_set(session, chunk_set_id)
+    doc = get_document_or_404(chunk_set.document_id, session)
+    chunk = merge_chunks(session, doc, body.chunk_ids, chunk_set_id=chunk_set.id)
+    session.commit()
+    background.add_task(refresh_chunk_embeddings, [chunk.id])
+    write_log(doc.id, Stage.CHUNK_EDIT, f"Набор {chunk_set.id}: объединены фрагменты {body.chunk_ids}")
+    return chunk_out(chunk)
+
+
+@router.post("/chunk-sets/{chunk_set_id}/chunks/{chunk_id}/split", response_model=list[ChunkOut])
+def split_chunk_set_chunk(
+    chunk_set_id: int,
+    chunk_id: int,
+    body: ChunkSplitIn,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> list[ChunkOut]:
+    chunk_set = _editable_set(session, chunk_set_id)
+    doc = get_document_or_404(chunk_set.document_id, session)
+    parts: list[tuple] = []
+    for part in body.parts:
+        heading = part.heading if "heading" in part.model_fields_set else KEEP_HEADING
+        parts.append((part.text, heading))
+    created = split_chunk(session, doc, chunk_id, parts, chunk_set_id=chunk_set.id)
+    session.commit()
+    background.add_task(refresh_chunk_embeddings, [c.id for c in created])
+    write_log(doc.id, Stage.CHUNK_EDIT, f"Набор {chunk_set.id}: фрагмент id={chunk_id} разделён на {len(created)} частей")
+    return [chunk_out(c) for c in created]
+
+
+@router.patch("/chunk-sets/{chunk_set_id}/chunks/{chunk_id}", response_model=ChunkOut)
+def update_chunk_set_chunk(
+    chunk_set_id: int,
+    chunk_id: int,
+    body: ChunkUpdate,
+    background: BackgroundTasks,
+    session: Session = Depends(get_db),
+) -> ChunkOut:
+    chunk_set = _editable_set(session, chunk_set_id)
+    doc = get_document_or_404(chunk_set.document_id, session)
+    fields = body.model_fields_set
+    kwargs: dict = {}
+    if "text" in fields:
+        kwargs["text"] = body.text
+    if "heading" in fields:
+        kwargs["heading"] = body.heading
+    chunk = update_chunk(session, doc, chunk_id, chunk_set_id=chunk_set.id, **kwargs)
+    session.commit()
+    if "text" in fields:
+        background.add_task(refresh_chunk_embeddings, [chunk.id])
+    write_log(doc.id, Stage.CHUNK_EDIT, f"Набор {chunk_set.id}: изменён фрагмент id={chunk.id}")
+    return chunk_out(chunk)
+
+
+@router.delete("/chunk-sets/{chunk_set_id}/chunks/{chunk_id}", status_code=204)
+def delete_chunk_set_chunk(
+    chunk_set_id: int,
+    chunk_id: int,
+    session: Session = Depends(get_db),
+) -> None:
+    chunk_set = _editable_set(session, chunk_set_id)
+    doc = get_document_or_404(chunk_set.document_id, session)
+    delete_chunk(session, doc, chunk_id, chunk_set_id=chunk_set.id)
+    session.commit()
+    write_log(doc.id, Stage.CHUNK_EDIT, f"Набор {chunk_set.id}: удалён фрагмент id={chunk_id}")
+
+
 @router.get("/{doc_id}/chunks", response_model=list[ChunkOut])
 def get_document_chunks(doc_id: int, session: Session = Depends(get_db)) -> list[ChunkOut]:
     get_document_or_404(doc_id, session)
     chunks = session.scalars(
-        select(Chunk).where(Chunk.document_id == doc_id).order_by(Chunk.position)
+        select(Chunk).where(document_chunk_filter(session, doc_id)).order_by(Chunk.position)
     ).all()
     return [chunk_out(c) for c in chunks]
 

@@ -9,6 +9,12 @@ from app.courses import content as C
 from app.courses import planning, service, similarity, verify
 from app.db import SessionLocal
 from app.errors import AppError
+from app.files.chunk_sets import (
+    course_chunk_ids,
+    course_chunks,
+    create_baseline_set,
+    set_is_used_by_course,
+)
 from app.journal.processing_log import Stage, log_stage, write_log
 from app.llm.errors import LLMError
 from app.llm.schemas import CourseOutline, SectionContent
@@ -16,6 +22,7 @@ from app.llm.service import GenerationResult, LLMService, get_llm_service
 from app.models import (
     Author,
     Chunk,
+    ChunkSet,
     Course,
     CourseStatus,
     Document,
@@ -42,15 +49,80 @@ def source_of(chunk: Chunk, document_name: str | None = None) -> planning.Source
     )
 
 
-def load_sources(session: Session, document_ids: list[int]) -> list[planning.SourceChunk]:
-    """Фрагменты всех документов курса."""
+def load_sources(
+    session: Session, document_ids: list[int], course_id: int | None = None
+) -> list[planning.SourceChunk]:
+    """Фрагменты наборов, которые использует курс. Без курса — фрагменты документов."""
     multi = len(document_ids) > 1
     names = dict(session.execute(select(Document.id, Document.file_name).where(Document.id.in_(document_ids))).all())
+    if course_id is not None:
+        rows = course_chunks(session, course_id, document_ids)
+        return [source_of(c, names.get(c.document_id) if multi else None) for c in rows]
     result: list[planning.SourceChunk] = []
     for doc_id in document_ids:
         rows = session.scalars(select(Chunk).where(Chunk.document_id == doc_id).order_by(Chunk.position))
         result += [source_of(c, names.get(doc_id) if multi else None) for c in rows]
     return result
+
+
+def assign_chunk_sets(
+    session: Session,
+    document_ids: list[int],
+    chunk_set_ids: list[int] | None,
+) -> dict[int, int]:
+    """Проверить наборы выбранных документов и вернуть соответствие документ -> набор."""
+    if chunk_set_ids is None:
+        assigned: dict[int, int] = {}
+        for doc_id in document_ids:
+            doc = session.get(Document, doc_id)
+            chunk_set = create_baseline_set(session, doc)
+            if chunk_set is not None:
+                assigned[doc_id] = chunk_set.id
+        return assigned
+
+    ids = list(chunk_set_ids)
+    if len(ids) != len(set(ids)):
+        raise AppError("В списке наборов фрагментов есть повторы", 422, "bad_chunk_sets")
+    sets = {s.id: s for s in session.scalars(select(ChunkSet).where(ChunkSet.id.in_(ids)))}
+    missing = [i for i in ids if i not in sets]
+    if missing:
+        raise AppError(
+            f"Набор фрагментов не найден: {', '.join(map(str, missing))}",
+            404,
+            "chunk_set_not_found",
+        )
+
+    assigned = {}
+    for set_id in ids:
+        chunk_set = sets[set_id]
+        if chunk_set.document_id not in document_ids:
+            raise AppError(
+                f"Набор фрагментов {set_id} относится к документу, который не выбран для курса",
+                422,
+                "bad_chunk_sets",
+            )
+        if chunk_set.document_id in assigned:
+            raise AppError(
+                "Для одного документа передано несколько наборов фрагментов",
+                422,
+                "bad_chunk_sets",
+            )
+        if set_is_used_by_course(session, set_id):
+            raise AppError(
+                f"Набор фрагментов {set_id} уже используется другим курсом. Вернитесь к выбору метода и создайте набор заново",
+                409,
+                "chunk_set_in_use",
+            )
+        assigned[chunk_set.document_id] = set_id
+
+    without_set = [doc_id for doc_id in document_ids if doc_id not in assigned]
+    if without_set:
+        raise AppError(
+            "Не для всех выбранных документов передан набор фрагментов. Вернитесь к выбору метода",
+            422,
+            "bad_chunk_sets",
+        )
+    return assigned
 
 
 def check_enabled_for(session: Session, document_ids: list[int]) -> bool:
@@ -82,10 +154,8 @@ def store_generated(
         current.user_hint = hint or None
         current.check_result = check
         session.execute(delete(section_version_chunk).where(section_version_chunk.c.section_version_id == current.id))
-        valid = session.scalars(
-            select(Chunk.id).where(Chunk.id.in_(content["source_chunk_ids"]),
-                                   Chunk.document_id.in_(service.course_document_ids(session, section.course_id)))
-        ).all()
+        allowed = course_chunk_ids(session, section.course_id)
+        valid = [i for i in content["source_chunk_ids"] if i in allowed]
         if valid:
             session.execute(section_version_chunk.insert(), [{"section_version_id": current.id, "chunk_id": c} for c in valid])
         section.title = content["title"]
@@ -139,6 +209,7 @@ def start_course_generation(
     document_ids: list[int] | None = None,
     replace: bool = False,
     allow_duplicate: bool = False,
+    chunk_set_ids: list[int] | None = None,
 ) -> Course:
     """Проверить условия и создать пустой курс из одного или нескольких документов."""
     if replace and allow_duplicate:
@@ -180,15 +251,16 @@ def start_course_generation(
         raise AppError("Такой курс уже создаётся", 409, "already_generating")
     if existing and not replace and not allow_duplicate:
         raise AppError("Курс из этого набора документов уже создан", 409, "course_exists")
+    assigned_sets = assign_chunk_sets(session, ids, chunk_set_ids)
     if existing and replace:
         for course in existing:
-            session.delete(course)
+            service.delete_course_with_sets(session, course)
         session.flush()
     title = documents[ids[0]].file_name if len(ids) == 1 else f"Курс из документов: {len(ids)}"
     course = Course(title=title, description="", goals=[], status=CourseStatus.GENERATING)
     session.add(course)
     session.flush()
-    service.link_documents(session, course.id, ids)
+    service.link_documents(session, course.id, ids, assigned_sets)
     session.commit()
     for doc_id in ids:
         write_log(doc_id, Stage.OUTLINE, "Создание курса запущено пользователем"
@@ -248,11 +320,11 @@ def _run(course_id: int, llm: LLMService) -> None:
         if not doc_ids:
             raise LLMError("У курса нет документов: создайте курс заново", code="no_documents", status_code=409)
         doc_id = doc_ids[0]  
-        chunks = load_sources(session, doc_ids)
+        chunks = load_sources(session, doc_ids, course_id)
         if not chunks:
             raise LLMError("У документов нет фрагментов: сначала нажмите «Обработать»", code="no_chunks", status_code=409)
 
-        clusters = similarity.cluster_sources(session, doc_ids, chunks)
+        clusters = similarity.cluster_sources(session, doc_ids, chunks, course_id=course_id)
         merged = sum(1 for g in clusters if len(g) > 1)
         if merged:
             write_log(
@@ -344,7 +416,7 @@ def source_chunks(session: Session, section: Section) -> list[planning.SourceChu
     """Фрагменты раздела: те, на которые он ссылается; если ссылок нет - весь документ."""
     course = session.get(Course, section.course_id)
     ids = service.current_content(session, section).get("source_chunk_ids") or []
-    chunks = load_sources(session, service.course_document_ids(session, course.id))
+    chunks = load_sources(session, service.course_document_ids(session, course.id), course.id)
     return [c for c in chunks if c.id in ids] if ids else chunks
 
 

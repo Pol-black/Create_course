@@ -6,6 +6,7 @@ import { useDocumentsStore } from '../../stores/documents.js'
 
 const props = defineProps({
   docId: { type: Number, required: true },
+  chunkSetId: { type: Number, default: null },
 })
 const emit = defineEmits(['back'])
 
@@ -31,12 +32,12 @@ const selectedCount = computed(() => selected.value.size)
 const canMerge = computed(() => selectedCount.value >= 2 && !busy.value)
 
 watch(
-  () => props.docId,
-  async (id) => {
+  () => [props.docId, props.chunkSetId],
+  async ([id, setId]) => {
     selected.value = new Set()
     editingId.value = null
     showAdd.value = false
-    await store.load(id)
+    await store.load(id, setId)
   },
   { immediate: true },
 )
