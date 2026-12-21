@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     chunk_max_words: int = 1000
     chunk_min_words: int = 120
 
+    # Нарезка с помощью LLM: размер окна и предел длины фрагмента в символах
+    llm_window_paragraphs: int = 10
+    llm_window_chars: int = 3500
+    llm_max_chunk_chars: int = 1000
+
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dims: int = 384
     embedding_cache_dir: Path = Path("/data/fastembed")

@@ -32,7 +32,7 @@ const previousMethod = computed(() => query.value.get('method') || '')
 watch(
   previousMethod,
   (value) => {
-    if (value === 'baseline' || value === 'document_based') method.value = value
+    if (value === 'baseline' || value === 'document_based' || value === 'llm_based') method.value = value
   },
   { immediate: true },
 )
@@ -110,6 +110,12 @@ async function goNext() {
       По структуре документа
     </label>
     <p class="hint">Делит текст по заголовкам и разделам. Длинный раздел делится по абзацам.</p>
+
+    <label>
+      <input v-model="method" type="radio" value="llm_based" :disabled="busy" />
+      С помощью LLM
+    </label>
+    <p class="hint">Модель объединяет соседние абзацы одной темы. Текст фрагментов берётся из документа.</p>
 
     <div class="row end" style="margin-top: 1rem">
       <button type="button" :disabled="busy" @click="goBack">Назад</button>
