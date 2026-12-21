@@ -98,7 +98,7 @@ class LLMService:
         min_interval_s: float | None = None,
         sleep=time.sleep,
     ) -> None:
-        self.model = model or settings.llm_model
+        self.model = model or settings.active_llm_model
         self.fallback_model = settings.llm_fallback_model if fallback_model is None else fallback_model
         self.temperature = settings.llm_temperature if temperature is None else temperature
         self.max_tokens = max_tokens or settings.llm_max_tokens
@@ -111,19 +111,23 @@ class LLMService:
     @property
     def client(self) -> Any:
         if self._client is None:
-            if not settings.llm_api_key:
+            if not settings.active_llm_api_key:
                 raise LLMError(
-                    "Не задан ключ LLM_API_KEY. Укажите ключ в файле .env "
+                    f"Не задан ключ {settings.active_llm_key_name}. Укажите ключ в файле .env "
                     "и перезапустите backend (docker compose up -d)",
                     code="llm_no_api_key",
                     status_code=503,
                 )
-            self._client = OpenAI(
-                base_url=settings.llm_base_url,
-                api_key=settings.llm_api_key,
-                timeout=settings.llm_timeout_s,
-                max_retries=0,  
-            )
+            client_kwargs: dict[str, Any] = {
+                "base_url": settings.active_llm_base_url,
+                "api_key": settings.active_llm_api_key,
+                "timeout": settings.llm_timeout_s,
+                "max_retries": 0,
+            }
+            if settings.use_yandex and settings.yandex_cloud_folder.strip():
+                # Yandex определяет каталог по заголовку OpenAI-Project
+                client_kwargs["project"] = settings.yandex_cloud_folder.strip()
+            self._client = OpenAI(**client_kwargs)
         return self._client
 
     # Один запрос к модели; если основная недоступна, пробуем запасную
@@ -150,7 +154,7 @@ class LLMService:
         }
         if self.json_mode:
             kwargs["response_format"] = {"type": "json_object"}
-        if settings.llm_reasoning_effort:
+        if settings.llm_reasoning_effort and not settings.use_yandex:
             kwargs["extra_body"] = {"reasoning_effort": settings.llm_reasoning_effort}
         try:
             response = self._create_with_retries(kwargs)
@@ -168,7 +172,7 @@ class LLMService:
             ) from exc
         except openai.AuthenticationError as exc:
             raise LLMError(
-                "Сервис модели не принял ключ. Проверьте LLM_API_KEY (ключ Groq начинается с gsk_)",
+                f"Сервис модели не принял ключ. Проверьте {settings.active_llm_key_name}",
                 code="llm_auth", status_code=502,
             ) from exc
         except openai.NotFoundError as exc:

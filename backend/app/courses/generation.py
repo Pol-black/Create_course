@@ -240,9 +240,9 @@ def start_course_generation(
             "Сначала обработайте документы (кнопка «Обработать»): " + ", ".join(f"«{n}»" for n in not_ready),
             409, "not_processed",
         )
-    if not settings.llm_api_key:
+    if not settings.active_llm_api_key:
         raise LLMError(
-            "Не задан ключ LLM_API_KEY. Укажите ключ в файле .env и перезапустите backend",
+            f"Не задан ключ {settings.active_llm_key_name}. Укажите ключ в файле .env и перезапустите backend",
             code="llm_no_api_key", status_code=503,
         )
     existing = service.courses_with_documents(session, ids)

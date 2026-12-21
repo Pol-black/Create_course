@@ -164,9 +164,9 @@ def start_topic_section(
     topic = (topic or "").strip()
     if not topic:
         raise AppError("Укажите тему раздела", 400, "empty_topic")
-    if not settings.llm_api_key:
+    if not settings.active_llm_api_key:
         raise LLMError(
-            "Не задан ключ LLM_API_KEY. Укажите ключ в файле .env и перезапустите backend",
+            f"Не задан ключ {settings.active_llm_key_name}. Укажите ключ в файле .env и перезапустите backend",
             code="llm_no_api_key",
             status_code=503,
         )

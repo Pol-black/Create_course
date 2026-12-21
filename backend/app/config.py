@@ -44,7 +44,13 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""
     llm_model: str = "openai/gpt-oss-20b"
-    llm_fallback_model: str = ""  
+    llm_fallback_model: str = ""
+
+    # Yandex Cloud: если задана YANDEX_CLOUD_MODEL, она используется как основная модель
+    yandex_cloud_folder: str = ""
+    yandex_cloud_api_key: str = ""
+    yandex_cloud_model: str = ""
+    yandex_cloud_base_url: str = "https://ai.api.cloud.yandex.net/v1"
 
     llm_temperature: float = 0.3  
     llm_max_tokens: int = 8192 
@@ -62,6 +68,39 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def use_yandex(self) -> bool:
+        """Yandex — основная модель, если указано название модели Yandex."""
+        return bool(self.yandex_cloud_model.strip())
+
+    @property
+    def active_llm_base_url(self) -> str:
+        if self.use_yandex:
+            return self.yandex_cloud_base_url.strip() or "https://ai.api.cloud.yandex.net/v1"
+        return self.llm_base_url
+
+    @property
+    def active_llm_api_key(self) -> str:
+        if self.use_yandex:
+            return self.yandex_cloud_api_key.strip()
+        return self.llm_api_key
+
+    @property
+    def active_llm_model(self) -> str:
+        if not self.use_yandex:
+            return self.llm_model
+        model = self.yandex_cloud_model.strip()
+        if "://" in model:
+            return model
+        folder = self.yandex_cloud_folder.strip()
+        if folder:
+            return f"gpt://{folder}/{model.lstrip('/')}"
+        return model
+
+    @property
+    def active_llm_key_name(self) -> str:
+        return "YANDEX_CLOUD_API_KEY" if self.use_yandex else "LLM_API_KEY"
     
     @property
     def database_url(self) -> URL:

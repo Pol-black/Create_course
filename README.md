@@ -120,6 +120,10 @@ docker compose exec backend python -m tests.scripts.check_upload
 | `LLM_BASE_URL` | адрес API (для Groq: `https://api.groq.com/openai/v1`) |
 | `LLM_API_KEY` | ключ от провайдера LLM |
 | `LLM_MODEL` | имя модели (например: `openai/gpt-oss-20b`) |
+| `YANDEX_CLOUD_MODEL` | модель Yandex Cloud (например: `glm-5.4/latest`). Если переменная задана, она используется как основная. Если она пустая, используются `LLM_BASE_URL`, `LLM_API_KEY` и `LLM_MODEL` |
+| `YANDEX_CLOUD_FOLDER` | идентификатор каталога Yandex Cloud; добавляется в адрес модели `gpt://<каталог>/<модель>` и в заголовок `OpenAI-Project` |
+| `YANDEX_CLOUD_API_KEY` | API-ключ Yandex Cloud |
+| `YANDEX_CLOUD_BASE_URL` | адрес OpenAI-совместимого API Yandex Cloud (`https://ai.api.cloud.yandex.net/v1`) |
 | `LLM_TEMPERATURE`, `LLM_MAX_TOKENS`, `LLM_TIMEOUT_S` | параметры генерации |
 | `LLM_JSON_ATTEMPTS` | сколько раз просить модель исправить неверный JSON |
 | `LLM_JSON_MODE` | просить у API режим «только JSON» |

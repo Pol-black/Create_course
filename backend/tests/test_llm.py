@@ -165,9 +165,80 @@ def test_missing_api_key_is_clear_error(monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "yandex_cloud_model", "")
     with pytest.raises(LLMError) as exc:
         LLMService().client
     assert exc.value.code == "llm_no_api_key"
+
+
+def test_yandex_model_is_primary_and_gets_folder_uri(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "yandex_cloud_model", "glm-5.4/latest")
+    monkeypatch.setattr(settings, "yandex_cloud_folder", "folder123")
+    monkeypatch.setattr(settings, "yandex_cloud_api_key", "yandex-key")
+    monkeypatch.setattr(settings, "yandex_cloud_base_url", "https://ai.api.cloud.yandex.net/v1")
+    monkeypatch.setattr(settings, "llm_model", "openai/gpt-oss-20b")
+    monkeypatch.setattr(settings, "llm_base_url", "https://api.groq.com/openai/v1")
+
+    assert settings.use_yandex
+    assert settings.active_llm_model == "gpt://folder123/glm-5.4/latest"
+    assert settings.active_llm_api_key == "yandex-key"
+    assert settings.active_llm_base_url == "https://ai.api.cloud.yandex.net/v1"
+    assert LLMService().model == "gpt://folder123/glm-5.4/latest"
+
+
+def test_yandex_full_model_uri_is_kept(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "yandex_cloud_model", "gpt://folder123/glm-5.4/latest")
+    monkeypatch.setattr(settings, "yandex_cloud_folder", "folder123")
+    assert settings.active_llm_model == "gpt://folder123/glm-5.4/latest"
+
+
+def test_without_yandex_model_previous_llm_is_used(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "yandex_cloud_model", "")
+    monkeypatch.setattr(settings, "yandex_cloud_api_key", "yandex-key")
+    monkeypatch.setattr(settings, "llm_model", "openai/gpt-oss-20b")
+    monkeypatch.setattr(settings, "llm_api_key", "groq-key")
+    monkeypatch.setattr(settings, "llm_base_url", "https://api.groq.com/openai/v1")
+
+    assert not settings.use_yandex
+    assert settings.active_llm_model == "openai/gpt-oss-20b"
+    assert settings.active_llm_api_key == "groq-key"
+    assert settings.active_llm_base_url == "https://api.groq.com/openai/v1"
+    assert LLMService().model == "openai/gpt-oss-20b"
+
+
+def test_yandex_client_uses_folder_and_skips_reasoning_effort(monkeypatch):
+    from app.config import settings
+    import app.llm.service as service_module
+
+    created = {}
+
+    class DummyClient:
+        def __init__(self, **kwargs):
+            created.update(kwargs)
+
+    monkeypatch.setattr(service_module, "OpenAI", DummyClient)
+    monkeypatch.setattr(settings, "yandex_cloud_model", "glm-5.4/latest")
+    monkeypatch.setattr(settings, "yandex_cloud_folder", "folder123")
+    monkeypatch.setattr(settings, "yandex_cloud_api_key", "yandex-key")
+    monkeypatch.setattr(settings, "yandex_cloud_base_url", "https://ai.api.cloud.yandex.net/v1")
+    monkeypatch.setattr(settings, "llm_reasoning_effort", "low")
+
+    llm = LLMService()
+    assert llm.client is not None
+    assert created["base_url"] == "https://ai.api.cloud.yandex.net/v1"
+    assert created["api_key"] == "yandex-key"
+    assert created["project"] == "folder123"
+
+    fake = FakeClient(["ответ"])
+    llm = LLMService(client=fake, model="gpt://folder123/glm-5.4/latest", json_mode=False)
+    assert llm.complete([{"role": "user", "content": "hi"}]) == "ответ"
+    assert "extra_body" not in fake.calls[0]
 
 
 # --- адрес /api/llm/check ---
