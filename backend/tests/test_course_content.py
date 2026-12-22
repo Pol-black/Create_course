@@ -69,6 +69,6 @@ def test_export_markdown_contains_everything():
         }}],
     }
     md = C.export_markdown(course)
-    for part in ("# Курс", "- цель", "## 1. Раздел", "**Т** — О", "- вывод", "- [x] а", "- [ ] б", "нет данных"):
+    for part in ("# Курс", "- цель", "## 1. Раздел", "**Т** – О", "- вывод", "- [x] а", "- [ ] б", "нет данных"):
         assert part in md
 

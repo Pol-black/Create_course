@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select, text
 
+from app import embeddings
 from app.config import settings
 from app.courses import generation, service, topic_section
 from app.courses.planning import SourceChunk, format_chunks
@@ -50,6 +51,7 @@ def topic_course(client, monkeypatch):
     """Курс READY с тремя chunk и заранее заданными embedding."""
     monkeypatch.setattr(settings, "topic_search_min_score", 0.5)
     monkeypatch.setattr(settings, "topic_search_top_k", 8)
+    monkeypatch.setattr(embeddings, "_ready", True)
     monkeypatch.setattr(settings, "llm_api_key", "test-key")
 
     with SessionLocal() as s:
@@ -120,7 +122,7 @@ def test_search_order_and_threshold(client, topic_course, monkeypatch):
     monkeypatch.setattr(topic_section, "embed_text", lambda _t: _vec(0))
     monkeypatch.setattr(
         topic_section, "ensure_embeddings",
-        lambda session, doc_ids: {
+        lambda session, doc_ids, chunk_ids=None: {
             topic_course["linq_id"]: _vec(0),
             topic_course["async_id"]: _vec(1),
             topic_course["near_id"]: _vec(0, 1),
@@ -146,7 +148,7 @@ def test_search_no_hits(client, topic_course, monkeypatch):
     monkeypatch.setattr(topic_section, "embed_text", lambda _t: _vec(7))
     monkeypatch.setattr(
         topic_section, "ensure_embeddings",
-        lambda session, doc_ids: {
+        lambda session, doc_ids, chunk_ids=None: {
             topic_course["linq_id"]: _vec(0),
             topic_course["async_id"]: _vec(1),
             topic_course["near_id"]: _vec(0, 1),
@@ -289,6 +291,7 @@ def test_generate_rejects_foreign_chunk(client, topic_course):
 
 def test_start_topic_requires_api_key(topic_course, monkeypatch):
     monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "yandex_cloud_api_key", "")
     with SessionLocal() as s:
         with pytest.raises(AppError) as exc:
             topic_section.start_topic_section(

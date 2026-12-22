@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db import SessionLocal
-from app.models import Document, Course, Section, SectionVersion
+from app.models import Document, Course, Section, SectionVersion, Chunk
 from app.courses import service
 
 
@@ -171,6 +171,18 @@ def test_regenerate_without_llm_key_gives_clear_error(client, course, monkeypatc
     from app.config import settings
 
     monkeypatch.setattr(settings, "llm_api_key", "")
+    monkeypatch.setattr(settings, "yandex_cloud_api_key", "")
+    with SessionLocal() as s:
+        doc_id = course["documents"][0]["id"]
+        s.add(Chunk(
+            document_id=doc_id,
+            position=0,
+            heading="Фрагмент",
+            text="Текст фрагмента для повторной генерации раздела.",
+        ))
+        doc = s.get(Document, doc_id)
+        doc.status = "PROCESSED"
+        s.commit()
     response = client.post(f"/api/sections/{course['sections'][0]['id']}/regenerate", json={"hint": ""})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "llm_no_api_key"
